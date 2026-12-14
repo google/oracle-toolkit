@@ -280,7 +280,7 @@
         mode: "u=wr,go="
       become: true
       become_user: "{{ oracle_user }}"
-      no_log: true
+      diff: false
 
     - name: Active-copy | Duplicate primary database
       command:

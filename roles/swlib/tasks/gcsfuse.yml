@@ -39,7 +39,7 @@
     owner: root
     group: root
     mode: '0600'
-  no_log: true
+  diff: false
   when: swlib_gcs_service_account_file | default('') | length > 0
 
 - name: gcsfuse | Mount gcs-swlib-storage using service_account

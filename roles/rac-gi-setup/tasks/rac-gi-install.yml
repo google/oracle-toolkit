@@ -139,7 +139,7 @@
         src: gridsetup.rsp.{{ oracle_ver }}.j2
         dest: "{{ swlib_unzip_path }}/gridsetup.rsp"
         mode: '0600'
-      no_log: true
+      diff: false
       tags: rac-gi,rac-gi-response
 
     - name: rac-gi-install | Update GI OPatch

@@ -98,7 +98,6 @@
         EOF
       environment:
         OBSERVER_PWD: "{{ dg_observer_pass }}"
-      no_log: true
 
 - name: Create a wallet with observer user password
   become: true
@@ -146,7 +145,6 @@
         PATH: "{{ oracle_home }}/bin:/usr/local/bin:/bin:/usr/bin:/usr/local/sbin:/usr/sbin"
         WALLET_PWD: "{{ dg_wallet_pass }}"
         OBSERVER_PWD: "{{ dg_observer_pass }}"
-      no_log: true
 
 - name: Update Data Guard FSFO properties
   delegate_to: primary1
