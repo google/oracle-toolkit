@@ -16,41 +16,17 @@
 set -e
 
 
-# Writes a key-value pair to a YAML file. It detects the data types to ensure
-# correct interpretation by Ansible when writing to gcp_oracle.yml.
-# If the key exists, its value is updated. Otherwise, the key-value pair is appended.
-#
-# Arguments:
-#   $1: The key to write.
-#   $2: The value to write.
-#   $3: The target YAML file.
-write_yaml_value() {
-  local key="$1"
-  local value="$2"
-  local target_file="$3"
-  local new_line
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_WRITER="${SCRIPT_DIR}/inventory_plugins/write_inventory_config.py"
 
-  # JSON-like string: write as-is for native YAML structure
-  if [[ "${value:0:1}" == "[" || "${value:0:1}" == "{" ]]; then
-    new_line="${key}: ${value}"
-  # Boolean: write as-is for native boolean type
-  elif [[ "${value,,}" == "true" || "${value,,}" == "false" ]]; then
-    new_line="${key}: ${value}"
-  # Integer: write as-is for native number type
-  elif [[ "$value" =~ ^-?[0-9]+$ ]]; then
-    new_line="${key}: ${value}"
-  # Default to String: quote the value to handle special characters.
-  else
-    new_line="${key}: \"${value}\""
-  fi
-
-  if grep -q "^${key}:" "${target_file}"; then
-    # Key exists, replace the line
-    sed -i "/^${key}:/c\\${new_line}" "${target_file}"
-  else
-    # Key does not exist, append to the file
-    echo "${new_line}" >> "${target_file}"
-  fi
+# Serializes the YAML_VARS associative array safely via write_inventory_config.py.
+# Arguments are forwarded directly to write_inventory_config.py (e.g. --output <file>
+# or --format json).
+serialize_yaml_vars() {
+  local key
+  for key in "${!YAML_VARS[@]}"; do
+    printf '%s\0%s\0' "${key}" "${YAML_VARS[$key]}"
+  done | python3 "${CONFIG_WRITER}" "$@"
 }
 
 
@@ -210,22 +186,21 @@ fi
 
 # If a custom inventory file is provided, use it directly.
 if [[ -n "${CUSTOM_INVENTORY_FILE}" ]]; then
-  INVENTORY_ARG="-i ${CUSTOM_INVENTORY_FILE}"
-  for key in "${!YAML_VARS[@]}"; do
-    ANSIBLE_ARGS+=("-e" "${key}='${YAML_VARS[$key]}'")
-  done
+  INVENTORY_FILE="${CUSTOM_INVENTORY_FILE}"
+  if [[ ${#YAML_VARS[@]} -gt 0 ]]; then
+    EXTRA_VARS_JSON="$(serialize_yaml_vars --format json)"
+    ANSIBLE_ARGS+=("-e" "${EXTRA_VARS_JSON}")
+  fi
 else
   TEMP_CONFIG_FILE=$(mktemp gcp_oracle.yml.XXXXXX)
-  INVENTORY_ARG="-i ${TEMP_CONFIG_FILE}"
+  INVENTORY_FILE="${TEMP_CONFIG_FILE}"
 
   # Default instance_hostname to instance_ip_addr if not provided.
   if [[ -z "${YAML_VARS[instance_hostname]}" && -n "${YAML_VARS[instance_ip_addr]}" ]]; then
     YAML_VARS["instance_hostname"]="${YAML_VARS[instance_ip_addr]}"
   fi
 
-  for key in "${!YAML_VARS[@]}"; do
-    write_yaml_value "$key" "${YAML_VARS[$key]}" "$TEMP_CONFIG_FILE"
-  done
+  serialize_yaml_vars --output "${TEMP_CONFIG_FILE}"
 fi
 
 
@@ -360,5 +335,5 @@ fi
 
 for PLAYBOOK in ${PB_LIST}; do
   echo "Running playbook: ${PLAYBOOK}"
-  ansible-playbook ${INVENTORY_ARG} "${PLAYBOOK}" "${ANSIBLE_ARGS[@]}"
+  ansible-playbook -i "${INVENTORY_FILE}" "${PLAYBOOK}" "${ANSIBLE_ARGS[@]}"
 done
