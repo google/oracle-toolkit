@@ -253,6 +253,8 @@
       tempfile:
         state: file
       register: temp_file
+      delegate_to: localhost
+      become: false
 
     - name: Active-copy | Fetch password file from primary
       fetch:
@@ -278,6 +280,7 @@
         mode: "u=wr,go="
       become: true
       become_user: "{{ oracle_user }}"
+      no_log: true
 
     - name: Active-copy | Duplicate primary database
       command:
@@ -349,6 +352,8 @@
       file:
         path: "{{ temp_file.path }}"
         state: absent
+      delegate_to: localhost
+      become: false
       when: temp_file.path is defined
 
     - name: Active-copy | Delete duplicate.cmd file

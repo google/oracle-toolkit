@@ -46,4 +46,8 @@
   template:
     src: hostprovision_ansible_user.j2
     dest: "/etc/sudoers.d/{{ instance_ssh_user }}"
+    owner: root
+    group: root
+    mode: '0440'
+    validate: '/usr/sbin/visudo -cf %s'
   tags: host-provision

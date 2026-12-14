@@ -7,6 +7,7 @@ import datetime
 import getpass
 import os
 import queue
+import re
 import json
 import sys
 import threading
@@ -28,6 +29,39 @@ from ansible_collections.google.cloud.plugins.module_utils.gcp_utils import GcpS
 
 
 MAX_RESULT_SIZE = 256 * 1024  # 256 KB
+REDACTED_VALUE = "<REDACTED>"
+_SENSITIVE_KEY_RE = re.compile(
+    r"(pass(word)?|pwd|secret|token|vault|credential|private_key|api_?key|access_key|auth)",
+    re.IGNORECASE,
+)
+_SECRET_MANAGER_REF_RE = re.compile(
+    r"^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+(/versions/[a-zA-Z0-9_-]+)?$"
+)
+
+
+def _is_secret_manager_ref(value: Any) -> bool:
+  """Returns True when value is a GCP Secret Manager resource name, not a secret."""
+  return isinstance(value, str) and bool(_SECRET_MANAGER_REF_RE.match(value))
+
+
+def _redact_sensitive(obj: Any) -> Any:
+  """Recursively redacts sensitive values in dicts/lists without mutating input."""
+  if isinstance(obj, dict):
+    redacted = {}
+    for k, v in obj.items():
+      if isinstance(k, str) and _SENSITIVE_KEY_RE.search(k):
+        # Preserve non-secret GCP Secret Manager resource names (e.g. db_password_secret)
+        # and empty strings / booleans while redacting raw secret values.
+        if v in ("", None) or isinstance(v, bool) or _is_secret_manager_ref(v):
+          redacted[k] = v
+        else:
+          redacted[k] = REDACTED_VALUE
+      else:
+        redacted[k] = _redact_sensitive(v)
+    return redacted
+  if isinstance(obj, list):
+    return [_redact_sensitive(item) for item in obj]
+  return obj
 
 DOCUMENTATION = """
   name: ansible_cloud_logging
@@ -442,14 +476,16 @@ class CallbackModule(callback.CallbackBase):
       env: A dictionary of environment variables available during playbook execution.
 
     Returns:
-      A new dictionary containing only the environment variables relevant for logging.
+      A new dictionary containing only the environment variables relevant for logging,
+      with sensitive values redacted.
     """
-    wanted_prefix = ("ANSIBLE")
-    return {
+    wanted_prefix = ("ANSIBLE",)
+    filtered = {
         k: v
         for k, v in env.items()
         if k.startswith(wanted_prefix) or k in {"PATH", "USER"}
     }
+    return _redact_sensitive(filtered)
 
   def _store_result_in_task(
       self, result: ansible.executor.task_result.TaskResult, status: str
@@ -527,7 +563,7 @@ class CallbackModule(callback.CallbackBase):
       play: ansible.playbook.Play.
     """
     vm = play.get_variable_manager()
-    self.start_msg["extra_vars"] = vm.extra_vars
+    self.start_msg["extra_vars"] = _redact_sensitive(vm.extra_vars)
     self.logging_collector.send(self.start_msg)
 
   def v2_runner_on_start(

@@ -21,7 +21,7 @@
   file:
     path: "{{ gcsfuse_backup_temp_path }}/{{ gcsfuse_backup_temp_prefix }}/{{ db_name }}"
     state: directory
-    mode: 0760
+    mode: '0750'
     owner: "{{ oracle_user }}"
     group: "{{ oracle_group }}"
 
@@ -30,7 +30,7 @@
   file:
     path: "{{ gcsfuse_backup_mount_path }}/{{ gcsfuse_backup_mount_prefix }}/{{ db_name }}"
     state: directory
-    mode: 0760
+    mode: '0750'
     owner: "{{ oracle_user }}"
     group: "{{ oracle_group }}"
 
@@ -49,7 +49,7 @@
     path: "{{ gcsfuse_backup_mount_path }}/{{ gcsfuse_backup_mount_prefix }}/{{ db_name }}"
     src: "{{ gcsfuse_backup_bucket }}"
     fstype: gcsfuse
-    opts: _netdev,temp_dir={{ gcsfuse_backup_temp_path }}/{{ gcsfuse_backup_temp_prefix }}/{{ db_name }},rw,dir_mode=777,uid={{ oracle_user }},gid={{ oracle_group }},noexec,nodev,allow_other
+    opts: _netdev,temp_dir={{ gcsfuse_backup_temp_path }}/{{ gcsfuse_backup_temp_prefix }}/{{ db_name }},rw,dir_mode=0750,file_mode=0640,uid={{ oracle_user }},gid={{ oracle_group }},noexec,nodev,allow_other
     state: mounted
   when: gcsfuse_backup_bucket_folder == ""
 
@@ -59,7 +59,7 @@
     path: "{{ gcsfuse_backup_mount_path }}/{{ gcsfuse_backup_mount_prefix }}/{{ db_name}}"
     src: "{{ gcsfuse_backup_bucket }}"
     fstype: gcsfuse
-    opts: _netdev,only_dir={{gcsfuse_backup_bucket_folder}},temp_dir={{ gcsfuse_backup_temp_path }}/{{ gcsfuse_backup_temp_prefix }}/{{ db_name }},rw,dir_mode=777,uid={{ oracle_user }},gid={{ oracle_group }},noexec,nodev,allow_other
+    opts: _netdev,only_dir={{gcsfuse_backup_bucket_folder}},temp_dir={{ gcsfuse_backup_temp_path }}/{{ gcsfuse_backup_temp_prefix }}/{{ db_name }},rw,dir_mode=0750,file_mode=0640,uid={{ oracle_user }},gid={{ oracle_group }},noexec,nodev,allow_other
     state: mounted
   when: gcsfuse_backup_bucket_folder != ""
 

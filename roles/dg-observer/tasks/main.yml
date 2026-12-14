@@ -98,6 +98,7 @@
         EOF
       environment:
         OBSERVER_PWD: "{{ dg_observer_pass }}"
+      no_log: true
 
 - name: Create a wallet with observer user password
   become: true
@@ -119,6 +120,7 @@
     - name: Generate random password for wallet
       set_fact:
         dg_wallet_pass: "{{ lookup('password', '/dev/null length=16 chars=ascii_letters,digits') }}0#_"
+      no_log: true
 
     - name: Create a wallet
       shell: |
@@ -144,6 +146,7 @@
         PATH: "{{ oracle_home }}/bin:/usr/local/bin:/bin:/usr/bin:/usr/local/sbin:/usr/sbin"
         WALLET_PWD: "{{ dg_wallet_pass }}"
         OBSERVER_PWD: "{{ dg_observer_pass }}"
+      no_log: true
 
 - name: Update Data Guard FSFO properties
   delegate_to: primary1

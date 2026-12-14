@@ -22,6 +22,7 @@
     status_code:
       - 200
       - 304
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   with_items: "{{ opatch_file_list | unique }}"
 
 - name: url_download | Download base software files using file_name or alt_name
@@ -32,6 +33,7 @@
     status_code:
       - 200
       - 304
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   with_items: "{{ base_sw_file_list | unique }}"
   register: download_result
   failed_when: download_result is failed and download_result.status not in [200, 304, 404]
@@ -44,6 +46,7 @@
     status_code:
       - 200
       - 304
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   when:
     - item.previous_try_status == 404
     - not free_edition
@@ -57,4 +60,5 @@
     status_code:
       - 200
       - 304
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   with_items: "{{ patch_file_list | unique }}"

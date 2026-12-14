@@ -116,7 +116,7 @@ oracle_dirs:
   - name: "/home/{{ oracle_user }}/.ansible/tmp"
     owner: "{{ oracle_user }}"
     group: "{{ oracle_group }}"
-    mode: "ug=rwx,o=rx"
+    mode: "u=rwx,go="
 
 grid_dirs:
   - name: "{{ grid_home }}"
@@ -126,7 +126,7 @@ grid_dirs:
   - name: "/home/{{ grid_user }}/.ansible/tmp"
     owner: "{{ grid_user }}"
     group: "{{ oracle_group }}"
-    mode: "ug=rwx,o=rx"
+    mode: "u=rwx,go="
 
 fs_dirs:
   - name: "{{ data_destination }}/{{ db_name }}"

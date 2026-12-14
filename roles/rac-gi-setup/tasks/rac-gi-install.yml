@@ -113,6 +113,7 @@
 - name: rac-gi-install | Set password for asmsys
   set_fact:
     pass_asmsys: "{{ pwgen_output.stdout }}"
+  no_log: true
   tags: rac-gi
 
 - name: rac-gi-install | Generate random password
@@ -126,129 +127,142 @@
 - name: rac-gi-install | Set password for asmmon
   set_fact:
     pass_asmmon: "{{ pwgen_output.stdout }}"
+  no_log: true
   tags: rac-gi
 
-- name: rac-gi-install | Create GI response file
-  become: true
-  become_user: "{{ grid_user }}"
-  template:
-    src: gridsetup.rsp.{{ oracle_ver }}.j2
-    dest: "{{ install_unzip_path }}/gridsetup.rsp"
-  tags: rac-gi,rac-gi-response
+- name: rac-gi-install | Install Grid Infrastructure with response file cleanup
+  block:
+    - name: rac-gi-install | Create GI response file
+      become: true
+      become_user: "{{ grid_user }}"
+      template:
+        src: gridsetup.rsp.{{ oracle_ver }}.j2
+        dest: "{{ install_unzip_path }}/gridsetup.rsp"
+        mode: '0600'
+      no_log: true
+      tags: rac-gi,rac-gi-response
 
-- name: rac-gi-install | Update GI OPatch
-  unarchive:
-    src: "{{ swlib_path }}/{{ item.patchfile }}"
-    dest: "{{ grid_home }}"
-    remote_src: true
-  with_items: "{{ opatch_patches }}"
-  when:
-    - item.release == oracle_ver
-    - item.category == "OPatch"
-    - oracle_rel != "base"
-  become: true
-  become_user: "{{ grid_user }}"
-  tags: rac-gi,update-opatch-gi
+    - name: rac-gi-install | Update GI OPatch
+      unarchive:
+        src: "{{ swlib_path }}/{{ item.patchfile }}"
+        dest: "{{ grid_home }}"
+        remote_src: true
+      with_items: "{{ opatch_patches }}"
+      when:
+        - item.release == oracle_ver
+        - item.category == "OPatch"
+        - oracle_rel != "base"
+      become: true
+      become_user: "{{ grid_user }}"
+      tags: rac-gi,update-opatch-gi
 
-- name: rac-gi-install | Set mgmtdb option
-  set_fact:
-    mgmt_option: "{% if oracle_ver_base in ('12.1') %}-J-Doracle.install.mgmtDB=false{% else %}-J-Doracle.install.mgmtDB=false -J-Doracle.install.mgmtDB.CDB=false -J-Doracle.install.crs.enableRemoteGIMR=false{% endif %}"
-  tags: rac-gi,rac-gi-install
+    - name: rac-gi-install | Set mgmtdb option
+      set_fact:
+        mgmt_option: "{% if oracle_ver_base in ('12.1') %}-J-Doracle.install.mgmtDB=false{% else %}-J-Doracle.install.mgmtDB=false -J-Doracle.install.mgmtDB.CDB=false -J-Doracle.install.crs.enableRemoteGIMR=false{% endif %}"
+      tags: rac-gi,rac-gi-install
 
-- name: rac-gi-install | Set installer command
-  set_fact:
-    installer_command: "{{ grid_home }}/gridSetup.sh -silent -responseFile {{ install_unzip_path }}/gridsetup.rsp {{ has_patch | default('') }} {{ rel_patch | default('') }} {{ mgmt_option | default('') }} {{ prereq_option }}"
-  tags: rac-gi,rac-gi-install
+    - name: rac-gi-install | Set installer command
+      set_fact:
+        installer_command: "{{ grid_home }}/gridSetup.sh -silent -responseFile {{ install_unzip_path }}/gridsetup.rsp {{ has_patch | default('') }} {{ rel_patch | default('') }} {{ mgmt_option | default('') }} {{ prereq_option }}"
+      tags: rac-gi,rac-gi-install
 
-- name: rac-gi-install | Information
-  debug:
-    msg: "Using installer cmd: {{ installer_command }}"
-    verbosity: 0
-  tags: rac-gi,rac-gi-install
+    - name: rac-gi-install | Information
+      debug:
+        msg: "Using installer cmd: {{ installer_command }}"
+        verbosity: 0
+      tags: rac-gi,rac-gi-install
 
-- name: rac-gi-install | Run installer
-  command: "{{ installer_command }}"
-  become: true
-  become_user: "{{ grid_user }}"
-  register: install_rac_gi
-  environment: "{{ oracle_install_env_extras }}"
-  failed_when: >
-    ('Successfully Setup Software' not in install_rac_gi.stdout) or
-    (install_rac_gi.rc not in [0,6,250])
-  tags: rac-gi,rac-gi-install
+    - name: rac-gi-install | Run installer
+      command: "{{ installer_command }}"
+      become: true
+      become_user: "{{ grid_user }}"
+      register: install_rac_gi
+      environment: "{{ oracle_install_env_extras }}"
+      failed_when: >
+        ('Successfully Setup Software' not in install_rac_gi.stdout) or
+        (install_rac_gi.rc not in [0,6,250])
+      tags: rac-gi,rac-gi-install
 
-- name: rac-gi-install | Installer output
-  debug:
-    msg:
-      - "{{ install_rac_gi.cmd }}"
-      - "{{ install_rac_gi.stdout_lines }}"
-    verbosity: 0
-  tags: rac-gi,rac-gi-install
+    - name: rac-gi-install | Installer output
+      debug:
+        msg:
+          - "{{ install_rac_gi.cmd }}"
+          - "{{ install_rac_gi.stdout_lines }}"
+        verbosity: 0
+      tags: rac-gi,rac-gi-install
 
-- name: rac-gi-install | Fix up asmcmd in 12.2 and 18c (MOS note 2748316.1)
-  become: yes
-  become_user: "{{ grid_user }}"
-  command: "make -f ins_rdbms.mk client_sharedlib libasmclntsh{{ oracle_ver.split('.')[0] }}.ohso libasmperl{{ oracle_ver.split('.')[0] }}.ohso ORACLE_HOME={{ grid_home }}"
-  args:
-    chdir: "{{ grid_home }}/rdbms/lib"
-  environment:
-    ORACLE_HOME: "{{ grid_home }}"
-  loop: "{{ lookup('inventory_hostnames', 'dbasm', wantlist=True) }}"
-  delegate_to: "{{ item }}"
-  when: oracle_ver_base in ['12.2', '18.0']
-  tags: rac-gi,rac-gi-install
+    - name: rac-gi-install | Fix up asmcmd in 12.2 and 18c (MOS note 2748316.1)
+      become: yes
+      become_user: "{{ grid_user }}"
+      command: "make -f ins_rdbms.mk client_sharedlib libasmclntsh{{ oracle_ver.split('.')[0] }}.ohso libasmperl{{ oracle_ver.split('.')[0] }}.ohso ORACLE_HOME={{ grid_home }}"
+      args:
+        chdir: "{{ grid_home }}/rdbms/lib"
+      environment:
+        ORACLE_HOME: "{{ grid_home }}"
+      loop: "{{ lookup('inventory_hostnames', 'dbasm', wantlist=True) }}"
+      delegate_to: "{{ item }}"
+      when: oracle_ver_base in ['12.2', '18.0']
+      tags: rac-gi,rac-gi-install
 
-- name: rac-gi-install | Run script orainstRoot.sh
-  become: true
-  become_user: root
-  command: "{{ oracle_root }}/oraInventory/orainstRoot.sh"
-  ignore_errors: true
-  loop: "{{ lookup('inventory_hostnames', 'dbasm', wantlist=True) }}"
-  delegate_to: "{{ item }}"
-  when: "'skipped' not in install_rac_gi.stdout"
-  tags: rac-gi,root-scripts
+    - name: rac-gi-install | Run script orainstRoot.sh
+      become: true
+      become_user: root
+      command: "{{ oracle_root }}/oraInventory/orainstRoot.sh"
+      ignore_errors: true
+      loop: "{{ lookup('inventory_hostnames', 'dbasm', wantlist=True) }}"
+      delegate_to: "{{ item }}"
+      when: "'skipped' not in install_rac_gi.stdout"
+      tags: rac-gi,root-scripts
 
-# Keep in sync: root.sh runs serially in dbasm group order, which sets the ASM instance
-# numbers (+ASMN). instance_num in group_vars/all.yml and the DBCA -nodelist in
-# roles/db-create/templates/rac-dbca.rsp*.sh.j2 assume this same order, so do not
-# reorder, sort or parallelize this loop.
-- name: rac-gi-install | Run script root.sh
-  become: true
-  become_user: root
-  command: "{{ grid_home }}/root.sh"
-  loop: "{{ lookup('inventory_hostnames', 'dbasm', wantlist=True) }}"
-  delegate_to: "{{ item }}"
-  when: "'skipped' not in install_rac_gi.stdout"
-  tags: rac-gi,root-scripts
+    # Keep in sync: root.sh runs serially in dbasm group order, which sets the ASM instance
+    # numbers (+ASMN). instance_num in group_vars/all.yml and the DBCA -nodelist in
+    # roles/db-create/templates/rac-dbca.rsp*.sh.j2 assume this same order, so do not
+    # reorder, sort or parallelize this loop.
+    - name: rac-gi-install | Run script root.sh
+      become: true
+      become_user: root
+      command: "{{ grid_home }}/root.sh"
+      loop: "{{ lookup('inventory_hostnames', 'dbasm', wantlist=True) }}"
+      delegate_to: "{{ item }}"
+      when: "'skipped' not in install_rac_gi.stdout"
+      tags: rac-gi,root-scripts
 
-- name: rac-gi-install | Change diskgroup compatibility
-  shell: |
-    set -o pipefail
-    asmcmd setattr -G {{ hostvars[groups['dbasm'].0]['dg_name'] }} compatible.{{ item }} {% if item == 'asm' %}{{ diskgroup_compatible_asm }}{% else %}{{ diskgroup_compatible_rdbms }}{% endif %}
-  environment:
-    ORACLE_HOME: "{{ grid_home }}"
-    PATH: "{{ grid_home }}/bin:${PATH}"
-    ORACLE_VERSION: "{{ oracle_ver }}"
-    ORACLE_SID: "{{ asm_sid }}"
-    LD_LIBRARY_PATH: "{{ grid_home }}/lib:${LD_LIBRARY_PATH}"
-  loop:
-    - asm
-    - rdbms
-  become: true
-  become_user: "{{ grid_user }}"
-  register: dg_compat
-  failed_when:
-    - "'new compatibility setting less than current' not in dg_compat.stderr"
-    - dg_compat.rc != 0
-  tags: rac-gi,dg-compat
+    - name: rac-gi-install | Change diskgroup compatibility
+      shell: |
+        set -o pipefail
+        asmcmd setattr -G {{ hostvars[groups['dbasm'].0]['dg_name'] }} compatible.{{ item }} {% if item == 'asm' %}{{ diskgroup_compatible_asm }}{% else %}{{ diskgroup_compatible_rdbms }}{% endif %}
+      environment:
+        ORACLE_HOME: "{{ grid_home }}"
+        PATH: "{{ grid_home }}/bin:${PATH}"
+        ORACLE_VERSION: "{{ oracle_ver }}"
+        ORACLE_SID: "{{ asm_sid }}"
+        LD_LIBRARY_PATH: "{{ grid_home }}/lib:${LD_LIBRARY_PATH}"
+      loop:
+        - asm
+        - rdbms
+      become: true
+      become_user: "{{ grid_user }}"
+      register: dg_compat
+      failed_when:
+        - "'new compatibility setting less than current' not in dg_compat.stderr"
+        - dg_compat.rc != 0
+      tags: rac-gi,dg-compat
 
-- name: rac-gi-install | Complete plugin configuration
-  become: true
-  become_user: "{{ grid_user }}"
-  command: "{{ grid_home }}/gridSetup.sh -executeConfigTools -silent -responseFile {{ install_unzip_path }}/gridsetup.rsp"
-  register: gi_plugins
-  ignore_errors: true
-  tags: rac-gi
+    - name: rac-gi-install | Complete plugin configuration
+      become: true
+      become_user: "{{ grid_user }}"
+      command: "{{ grid_home }}/gridSetup.sh -executeConfigTools -silent -responseFile {{ install_unzip_path }}/gridsetup.rsp"
+      register: gi_plugins
+      ignore_errors: true
+      tags: rac-gi
+  always:
+    - name: rac-gi-install | Remove GI response file containing ASM passwords
+      become: true
+      become_user: "{{ grid_user }}"
+      file:
+        path: "{{ install_unzip_path }}/gridsetup.rsp"
+        state: absent
+      tags: rac-gi,rac-gi-response,rac-gi-install
 
 - name: rac-gi-install | Include ASM create task
   include_tasks: rac-asm-create.yml

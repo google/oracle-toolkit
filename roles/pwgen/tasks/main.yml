@@ -25,3 +25,4 @@
 - name: Generate random password
   command: "{{ pwgen_path }}/{{ pwgen_file }} '{{ pwgen_len | default('') }}' '{{ pwgen_chars | default('@+~*') }}'"
   register: pwgen_output
+  no_log: true
