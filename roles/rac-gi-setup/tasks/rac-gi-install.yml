@@ -137,7 +137,7 @@
       become_user: "{{ grid_user }}"
       template:
         src: gridsetup.rsp.{{ oracle_ver }}.j2
-        dest: "{{ install_unzip_path }}/gridsetup.rsp"
+        dest: "{{ swlib_unzip_path }}/gridsetup.rsp"
         mode: '0600'
       no_log: true
       tags: rac-gi,rac-gi-response
@@ -163,7 +163,7 @@
 
     - name: rac-gi-install | Set installer command
       set_fact:
-        installer_command: "{{ grid_home }}/gridSetup.sh -silent -responseFile {{ install_unzip_path }}/gridsetup.rsp {{ has_patch | default('') }} {{ rel_patch | default('') }} {{ mgmt_option | default('') }} {{ prereq_option }}"
+        installer_command: "{{ grid_home }}/gridSetup.sh -silent -responseFile {{ swlib_unzip_path }}/gridsetup.rsp {{ has_patch | default('') }} {{ rel_patch | default('') }} {{ mgmt_option | default('') }} {{ prereq_option }}"
       tags: rac-gi,rac-gi-install
 
     - name: rac-gi-install | Information
@@ -251,16 +251,16 @@
     - name: rac-gi-install | Complete plugin configuration
       become: true
       become_user: "{{ grid_user }}"
-      command: "{{ grid_home }}/gridSetup.sh -executeConfigTools -silent -responseFile {{ install_unzip_path }}/gridsetup.rsp"
+      command: "{{ grid_home }}/gridSetup.sh -executeConfigTools -silent -responseFile {{ swlib_unzip_path }}/gridsetup.rsp"
       register: gi_plugins
       ignore_errors: true
       tags: rac-gi
   always:
     - name: rac-gi-install | Remove GI response file containing ASM passwords
       become: true
-      become_user: "{{ grid_user }}"
+      become_user: root
       file:
-        path: "{{ install_unzip_path }}/gridsetup.rsp"
+        path: "{{ swlib_unzip_path }}/gridsetup.rsp"
         state: absent
       tags: rac-gi,rac-gi-response,rac-gi-install
 
