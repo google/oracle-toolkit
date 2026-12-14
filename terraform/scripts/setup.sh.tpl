@@ -57,6 +57,12 @@ control_node_sa=$(fetch_metadata "instance/service-accounts/default/email") || {
 }
 
 cleanup() {
+  if [[ -n "$toolkit_tmp_dir" && -d "$toolkit_tmp_dir" ]]; then
+    rm -rf "$toolkit_tmp_dir"
+  fi
+  if [[ -n "$temp_log" && -f "$temp_log" ]]; then
+    rm -f "$temp_log"
+  fi
   if [[ -n "$heartbeat_pid" ]] && kill -0 "$heartbeat_pid" >/dev/null 2>&1; then
     echo "Stopping heartbeat process $heartbeat_pid"
     kill "$heartbeat_pid" >/dev/null 2>&1
@@ -179,8 +185,9 @@ apt-get --quiet update || exit 1
 apt-get install --quiet --assume-yes ansible python3-jmespath unzip python3-google-auth || exit 1
 
 
-echo "Downloading ${gcs_source} to /tmp"
-if ! gcloud --quiet storage cp "${gcs_source}" /tmp/; then
+toolkit_tmp_dir=$(mktemp -d)
+echo "Downloading ${gcs_source} to $toolkit_tmp_dir"
+if ! gcloud --quiet storage cp "${gcs_source}" "$toolkit_tmp_dir/"; then
   error_message="ERROR: Failed to download ${gcs_source}. Make sure the file exists and that the service account $control_node_sa has 'roles/storage.objectViewer' role on the bucket."
   echo "$error_message"
   send_startup_script_failure_status "$error_message"
@@ -189,7 +196,7 @@ fi
 zip_file="$(basename "${gcs_source}")"
 mkdir -p "$DEST_DIR"
 echo "Extracting files from $zip_file to $DEST_DIR"
-unzip -qq -o "/tmp/$zip_file" -d "$DEST_DIR"
+unzip -qq -o "$toolkit_tmp_dir/$zip_file" -d "$DEST_DIR"
 
 num_nodes="$(echo '${database_vm_nodes_json}' | jq "length")"
 echo "num_nodes=$num_nodes"

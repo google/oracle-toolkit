@@ -15,6 +15,10 @@
 variable "instance_name" {
   description = "The name prefix for the target VM instance."
   type        = string
+  validation {
+    condition     = can(regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$", var.instance_name))
+    error_message = "instance_name must contain only letters, numbers, hyphens, or underscores (1-63 characters)."
+  }
 }
 
 variable "control_node_name_prefix" {
@@ -178,8 +182,8 @@ variable "ora_swlib_bucket" {
   type        = string
   description = "GCS bucket location for Oracle software library"
   validation {
-    condition     = can(regex("^gs://[a-z0-9][-a-z0-9.]*[a-z0-9](/.*)?$", var.ora_swlib_bucket))
-    error_message = "Invalid bucket format. It must be in the format 'gs://bucket-name' or 'gs://bucket-name/path'."
+    condition     = can(regex("^gs://[a-z0-9][-a-z0-9._]*[a-z0-9](/[A-Za-z0-9._/-]*)?$", var.ora_swlib_bucket))
+    error_message = "Invalid bucket format. It must be in the format 'gs://bucket-name' or 'gs://bucket-name/path' without spaces or shell metacharacters."
   }
 }
 
@@ -322,6 +326,10 @@ variable "existing_storage_pools" {
 variable "project_id" {
   description = "The Google Cloud project ID where all resources will be deployed."
   type        = string
+  validation {
+    condition     = can(regex("^[a-z0-9.:-]+$", var.project_id))
+    error_message = "project_id must be a valid Google Cloud project ID."
+  }
 }
 
 variable "vm_service_account" {
@@ -366,8 +374,8 @@ variable "gcs_source" {
   type        = string
   description = "GCS path to a ZIP file containing the oracle-toolkit. This ZIP will be downloaded and extracted on the control node VM, where its install-oracle.sh script will be executed to provision a new database VM."
   validation {
-    condition     = can(regex("^gs://.+\\.zip$", var.gcs_source))
-    error_message = "The gcs_source must be a valid GCS path starting with 'gs://' and ending in '.zip'."
+    condition     = can(regex("^gs://[a-z0-9][-a-z0-9._]*[a-z0-9]/[A-Za-z0-9._/-]+\\.zip$", var.gcs_source))
+    error_message = "The gcs_source must be a valid GCS path starting with 'gs://' and ending in '.zip' without spaces or shell metacharacters."
   }
 }
 
@@ -377,7 +385,7 @@ variable "db_password_secret" {
   default     = ""
 
   validation {
-    condition     = var.db_password_secret == "" || can(regex("^projects/[^/]+/secrets/[^/]+/versions/[^/]+$", var.db_password_secret))
+    condition     = var.db_password_secret == "" || can(regex("^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$", var.db_password_secret))
     error_message = "db_password_secret must be in the format: projects/<project>/secrets/<secret_name>/versions/<version>"
   }
 }
@@ -394,7 +402,7 @@ variable "oracle_metrics_secret" {
   default     = ""
 
   validation {
-    condition     = var.oracle_metrics_secret == "" || can(regex("^projects/[^/]+/secrets/[^/]+/versions/[^/]+$", var.oracle_metrics_secret))
+    condition     = var.oracle_metrics_secret == "" || can(regex("^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$", var.oracle_metrics_secret))
     error_message = "oracle_metrics_secret must be in the format: projects/<project>/secrets/<secret_name>/versions/<version>"
   }
 }
@@ -461,6 +469,10 @@ variable "deployment_name" {
   description = "Name of the deployment provided by WLM"
   type        = string
   default     = ""
+  validation {
+    condition     = var.deployment_name == "" || can(regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$", var.deployment_name))
+    error_message = "deployment_name must be empty or contain only letters, numbers, hyphens, or underscores (1-63 characters)."
+  }
 }
 
 variable "data_guard_protection_mode" {

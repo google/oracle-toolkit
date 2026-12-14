@@ -122,7 +122,7 @@
 
 - name: Generate command for retrieving passwords from Secret Manager for non-CDB
   set_fact:
-    pwd_gen_cmd: password=$(gcloud --quiet secrets versions access {{ db_password_secret }}); echo -e "$password\n$password"
+    pwd_gen_cmd: password=$(gcloud --quiet secrets versions access {{ db_password_secret | quote }}) && printf '%s\n%s\n' "$password" "$password"
   when:
     - db_password_secret | length > 0
     - not container_db
@@ -130,8 +130,8 @@
 
 - name: Generate command for retrieving passwords from Secret Manager for CDB
   set_fact:
-    pwd_gen_cmd: password=$(gcloud --quiet secrets versions access {{ db_password_secret }}); echo -e "$password\n$password\n$password"
-  when: 
+    pwd_gen_cmd: password=$(gcloud --quiet secrets versions access {{ db_password_secret | quote }}) && printf '%s\n%s\n%s\n' "$password" "$password" "$password"
+  when:
     - db_password_secret | length > 0
     - container_db
   tags: db-create

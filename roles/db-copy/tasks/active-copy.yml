@@ -330,8 +330,8 @@
         set -o pipefail
         {{ oracle_home }}/bin/sqlplus -s -L / as sysdba <<EOF
         whenever sqlerror exit failure
-        create pfile='/tmp/init@.backup' from spfile;
-        create spfile='+{{ data_destination }}/{{ db_unique_name }}/PARAMETERFILE/spfile.ora' from pfile='/tmp/init@.backup';
+        create pfile='{{ oracle_home }}/dbs/init{{ oracle_sid }}.pfile.bak' from spfile;
+        create spfile='+{{ data_destination }}/{{ db_unique_name }}/PARAMETERFILE/spfile.ora' from pfile='{{ oracle_home }}/dbs/init{{ oracle_sid }}.pfile.bak';
         EOF
         srvctl modify db -d {{ db_unique_name }} -spfile '+{{ data_destination }}/{{ db_unique_name }}/PARAMETERFILE/spfile.ora'
         srvctl stop db -d {{ db_unique_name }} -stopoption immediate
@@ -354,6 +354,14 @@
     - name: Active-copy | Delete duplicate.cmd file
       file:
         path: "{{ oracle_home }}/dbs/duplicate.cmd"
+        state: absent
+      become: true
+      become_user: "{{ oracle_user }}"
+      ignore_errors: true
+
+    - name: Active-copy | Delete temporary pfile backup
+      file:
+        path: "{{ oracle_home }}/dbs/init{{ oracle_sid }}.pfile.bak"
         state: absent
       become: true
       become_user: "{{ oracle_user }}"

@@ -12,11 +12,11 @@ Enable this with by adding this parameter to check-oracle.sh:  ' --extra-vars "e
 EXPEDITED_TESTING
 
 
-timestamp=$(date +%Y-%m-%d_%H-%m-%S)
+timestamp=$(date +%Y-%m-%d_%H-%M-%S)
 
 # not really a zip file
-testRptFile="/tmp/orachk-quick-test_${timestamp}.zip"
+testRptFile="$(mktemp "/tmp/orachk-quick-test_${timestamp}_XXXXXX.zip")"
 
-echo "this is a dummy orachk report" > $testRptFile
+echo "this is a dummy orachk report" > "$testRptFile"
 
 echo "UPLOAD this file if necessary $testRptFile"

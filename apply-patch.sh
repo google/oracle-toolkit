@@ -14,7 +14,7 @@
 # limitations under the License.
 
 echo Command used:
-echo "$0 $@"
+echo "$0 $*"
 echo
 
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
@@ -51,16 +51,16 @@ ORA_RELEASE="${ORA_RELEASE:-latest}"
 ORA_RELEASE_PARAM="^(base|latest|[0-9]{,2}\.[0-9]{,2}\.[0-9]{,2}\.[0-9]{,2}\.[0-9]{,6})$"
 
 ORA_SWLIB_BUCKET="${ORA_SWLIB_BUCKET}"
-ORA_SWLIB_BUCKET_PARAM="^(gs:\/\/|https?:\/\/)"
+ORA_SWLIB_BUCKET_PARAM="^(gs|https?)://[a-zA-Z0-9._:-]+(/[a-zA-Z0-9._/%+-]*)?$"
 
 ORA_SWLIB_TYPE="${ORA_SWLIB_TYPE:-GCS}"
 ORA_SWLIB_TYPE_PARAM="^(\"\"|GCS|GCSFUSE|NFS|GCSDIRECT|GCSTRANSFER)$"
 
 ORA_SWLIB_PATH="${ORA_SWLIB_PATH:-/u01/swlib}"
-ORA_SWLIB_PATH_PARAM="^/.*"
+ORA_SWLIB_PATH_PARAM="^/[a-zA-Z0-9._/-]*$"
 
 ORA_STAGING="${ORA_STAGING:-""}"
-ORA_STAGING_PARAM="^/.+$"
+ORA_STAGING_PARAM="^/[a-zA-Z0-9._/-]+$"
 
 ORA_DB_NAME="${ORA_DB_NAME:-ORCL}"
 ORA_DB_NAME_PARAM="^[a-zA-Z0-9_$]+$"
@@ -88,7 +88,7 @@ VALIDATE=0
 options="$(getopt --longoptions "$GETOPT_LONG" --options "$GETOPT_SHORT" -- "$@")"
 
 [ $? -eq 0 ] || {
-  echo "Invalid options provided: $@" >&2
+  echo "Invalid options provided: $*" >&2
   exit 1
 }
 
@@ -218,17 +218,19 @@ echo -e "Running with parameters from command line or environment variables:\n"
 set | grep -E '^(ORA_|BACKUP_|ARCHIVE_)' | grep -v '_PARAM='
 echo
 
-ANSIBLE_PARAMS="-i ${INVENTORY_FILE} "
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_version=${ORA_VERSION}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_release=${ORA_RELEASE}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_swlib_bucket=${ORA_SWLIB_BUCKET}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_swlib_type=${ORA_SWLIB_TYPE}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_swlib_path=${ORA_SWLIB_PATH}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_staging=${ORA_STAGING}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} -e ora_db_name=${ORA_DB_NAME}"
-ANSIBLE_PARAMS="${ANSIBLE_PARAMS} $@"
+declare -a CMD_ARRAY=(
+  -i "${INVENTORY_FILE}"
+  -e "ora_version=${ORA_VERSION}"
+  -e "ora_release=${ORA_RELEASE}"
+  -e "ora_swlib_bucket=${ORA_SWLIB_BUCKET}"
+  -e "ora_swlib_type=${ORA_SWLIB_TYPE}"
+  -e "ora_swlib_path=${ORA_SWLIB_PATH}"
+  -e "ora_staging=${ORA_STAGING}"
+  -e "ora_db_name=${ORA_DB_NAME}"
+)
+CMD_ARRAY+=("$@")
 
-echo "Ansible params: ${ANSIBLE_PARAMS}"
+echo "Ansible params: ${CMD_ARRAY[*]}"
 
 if [ $VALIDATE -eq 1 ]; then
   echo "Exiting because of --validate"
@@ -248,8 +250,8 @@ fi
 # exit on any error from the following scripts
 set -e
 
-echo "Running Ansible playbook: ${ANSIBLE_PLAYBOOK} ${ANSIBLE_PARAMS} patch.yml"
-${ANSIBLE_PLAYBOOK} ${ANSIBLE_PARAMS} patch.yml
+echo "Running Ansible playbook: ${ANSIBLE_PLAYBOOK} ${CMD_ARRAY[*]} patch.yml"
+"${ANSIBLE_PLAYBOOK}" "${CMD_ARRAY[@]}" patch.yml
 
 #
 # Show the files used by this session
