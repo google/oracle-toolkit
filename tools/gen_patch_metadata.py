@@ -20,32 +20,70 @@ USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTM
 SEARCH_FORM = 'https://updates.oracle.com/Orion/SimpleSearch/process_form?search_type=patch&patch_number=%d&plat_lang=226P'
 DOWNLOAD_URL = r'https://updates[.]oracle[.]com/Orion/Download/process_form[^\"]*'
 LOGIN_FORM = r'https://updates[.]oracle[.]com/Orion/SavedSearches/switch_to_simple'
+REQUEST_TIMEOUT = 60
+_SAFE_FILENAME_RE = re.compile(r'^[A-Za-z0-9._-]+$')
+_ALLOWED_REDIRECT_SUFFIXES = ('.oracle.com', '.oraclecloud.com')
+
+
+def _validate_redirect_url(url: str) -> str:
+    """Ensures redirect targets stay on HTTPS Oracle domains before sending s.auth."""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or '').lower()
+    if parsed.scheme != 'https' or not (
+        host == 'oracle.com' or host.endswith(_ALLOWED_REDIRECT_SUFFIXES)
+    ):
+        raise ValueError(f'Refusing untrusted redirect URL: {url}')
+    return url
+
+
+def _sanitize_patch_filename(raw_name: str) -> str:
+    """Rejects path traversal or unsafe characters in remote patch filenames."""
+    base = os.path.basename(raw_name)
+    if (
+        not base
+        or base != raw_name
+        or base in ('.', '..')
+        or '..' in base
+        or not _SAFE_FILENAME_RE.match(base)
+    ):
+        raise ValueError(f'Invalid patch filename from remote response: {raw_name!r}')
+    return base
+
 
 def get_patch_auth(s: requests.Session) -> typing.List[str]:
     """Obtains auth for login in order to download patches."""
-    r = s.get(LOGIN_FORM, allow_redirects=False)
+    r = s.get(LOGIN_FORM, allow_redirects=False, timeout=REQUEST_TIMEOUT)
     if 'location' in r.headers:
-        r = s.get(r.headers['Location'])
-    assert r.status_code == 200, f'Got HTTP code {r.status_code} retrieving {LOGIN_FORM}'
+        redirect_url = _validate_redirect_url(r.headers['Location'])
+        r = s.get(redirect_url, timeout=REQUEST_TIMEOUT)
+    if r.status_code != 200:
+        raise RuntimeError(f'Got HTTP code {r.status_code} retrieving {LOGIN_FORM}')
     url = re.findall(LOGIN_FORM, str(r.content))
     return url
 
+
 def get_patch_url(s: requests.Session, patchnum: int) -> typing.List[str]:
     """Retrieves a download URL for a given patch number."""
-    r = s.get(SEARCH_FORM % patchnum, allow_redirects=False)
+    r = s.get(SEARCH_FORM % patchnum, allow_redirects=False, timeout=REQUEST_TIMEOUT)
     if 'location' in r.headers:
-        r = s.get(r.headers['Location'])
-    assert r.status_code == 200, f'Got HTTP code {r.status_code} retrieving {SEARCH_FORM}'
+        redirect_url = _validate_redirect_url(r.headers['Location'])
+        r = s.get(redirect_url, timeout=REQUEST_TIMEOUT)
+    if r.status_code != 200:
+        raise RuntimeError(f'Got HTTP code {r.status_code} retrieving {SEARCH_FORM}')
     url = re.findall(DOWNLOAD_URL, str(r.content))
-    assert url, f'Could not get a download URL from the patch form {SEARCH_FORM}; is the patch number correct?'
+    if not url:
+        raise RuntimeError(f'Could not get a download URL from the patch form {SEARCH_FORM}; is the patch number correct?')
     return url
+
 
 def download_patch(s: requests.Session, url: str, patch_file: str) -> None:
     """Downloads a given URL to a local file."""
+    safe_file = _sanitize_patch_filename(patch_file)
     logging.info('Downloading %s', url)
     s.mount(url, requests.adapters.HTTPAdapter(max_retries=3))
-    with s.get(url, stream=True) as r:
-        with open(patch_file, 'wb') as f:
+    with s.get(url, stream=True, timeout=REQUEST_TIMEOUT) as r:
+        r.raise_for_status()
+        with open(safe_file, 'wb') as f:
             shutil.copyfileobj(r.raw, f)
 
 def get_min_opatch_version(op_patch_file: str) -> str:
@@ -60,7 +98,16 @@ def get_min_opatch_version(op_patch_file: str) -> str:
             logging.warning('Could not find OPatch/version.txt in %s', op_patch_file)
             return "unknown"
 
-def parse_patch(patch_file: str, patchnum: int) -> (str, str, str, str, str, bool):
+def parse_patch(
+    patch_file: str, patchnum: int
+) -> typing.Tuple[
+    str,
+    str,
+    typing.Optional[str],
+    typing.Optional[str],
+    typing.Optional[str],
+    bool,
+]:
     """Parses patch metadata and identifies subdirectories."""
     is_gi = False
     with zipfile.ZipFile(patch_file, 'r') as z:
@@ -118,12 +165,15 @@ def main():
     s.auth = (args.mosuser, getpass.getpass(prompt='MOS Password: '))
 
     url_list = get_patch_url(s, args.patch)
-    patch_file = urllib.parse.parse_qs(urllib.parse.urlparse(url_list[0]).query)['patch_file'][0]
+    patch_file = _sanitize_patch_filename(
+        urllib.parse.parse_qs(urllib.parse.urlparse(url_list[0]).query)['patch_file'][0]
+    )
     
     if not (os.path.exists(patch_file) and os.path.getsize(patch_file) > 100*1024*1024):
         download_patch(s, url_list[0], patch_file)
 
-    md5 = hashlib.md5()
+    # MD5 is required to match GCS object md5Hash metadata in check-swlib.
+    md5 = hashlib.md5(usedforsecurity=False)
     with open(patch_file, 'rb') as f:
         while chunk := f.read(1024*1024):
             md5.update(chunk)
@@ -144,7 +194,9 @@ def main():
     op_url = get_patch_url(s, 6880880)
     major_ver = patch_file.split('_')[1][:5]
     op_match = [k for k in op_url if major_ver in k][0]
-    op_patch_file = urllib.parse.parse_qs(urllib.parse.urlparse(op_match).query)['patch_file'][0]
+    op_patch_file = _sanitize_patch_filename(
+        urllib.parse.parse_qs(urllib.parse.urlparse(op_match).query)['patch_file'][0]
+    )
     if not os.path.exists(op_patch_file):
         download_patch(s, op_match, op_patch_file)
     min_opatch = get_min_opatch_version(op_patch_file)

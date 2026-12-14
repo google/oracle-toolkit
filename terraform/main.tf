@@ -325,7 +325,14 @@ resource "google_compute_instance_template" "default" {
   metadata = {
     metadata_startup_script = var.metadata_startup_script
     enable-oslogin          = "TRUE"
+    block-project-ssh-keys  = "TRUE"
     enable_tls              = var.enable_tls
+  }
+
+  shielded_instance_config {
+    enable_secure_boot          = false
+    enable_vtpm                 = true
+    enable_integrity_monitoring = true
   }
 
   tags = concat([local.db_tag], var.network_tags)
@@ -672,7 +679,14 @@ resource "google_compute_instance" "control_node" {
   })
 
   metadata = {
-    enable-oslogin = "TRUE"
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE"
+  }
+
+  shielded_instance_config {
+    enable_secure_boot          = false
+    enable_vtpm                 = true
+    enable_integrity_monitoring = true
   }
 
   tags = [local.control_tag]

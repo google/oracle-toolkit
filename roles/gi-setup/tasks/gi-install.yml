@@ -70,7 +70,7 @@
   become_user: root
   find:
     paths: "{{ grid_home }}/cv/rpm/"
-    patterns: "*.rpm"
+    patterns: "cvuqdisk-*.rpm"
   register: r
   tags: gi-setup,cvuqdisk
 
@@ -81,6 +81,7 @@
     name: "{{ r.files | map(attribute='path') | list }}"
     state: present
     lock_timeout: "{{ pkg_mgr_lock_timeout }}"
+    # Oracle ships cvuqdisk unsigned inside the GI zip; the parent zip checksum is verified by check-swlib.
     disable_gpg_check: true
   register: cvuqdisk_res
   environment:
