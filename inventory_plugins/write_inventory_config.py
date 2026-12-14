@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Serializes CLI key-value pairs into YAML or JSON for Ansible.
+r"""Serializes CLI key-value pairs into YAML or JSON for Ansible.
 
 Reads NUL-delimited key/value pairs from stdin (key\0value\0...) and writes
 either a YAML mapping file (for gcp_oracle.yml.*) or a JSON object on stdout
@@ -35,7 +35,7 @@ _INT_RE = re.compile(r"^-?[0-9]+\Z")
 
 
 def _reject_json_constant(token):
-    raise ValueError(f"Unsupported non-standard JSON constant: {token}")
+    raise ValueError("Unsupported non-standard JSON constant: %s" % token)
 
 
 def coerce_value(value):
@@ -56,7 +56,7 @@ def coerce_value(value):
     if lowered == "false":
         return False
 
-    if _INT_RE.fullmatch(value):
+    if _INT_RE.match(value):
         return int(value)
 
     return value
@@ -78,8 +78,8 @@ def parse_nul_pairs(raw_bytes):
     for i in range(0, len(parts), 2):
         key = parts[i].decode("utf-8")
         value = parts[i + 1].decode("utf-8")
-        if not _KEY_RE.fullmatch(key):
-            raise ValueError(f"Invalid configuration key: {key!r}")
+        if not _KEY_RE.match(key):
+            raise ValueError("Invalid configuration key: %r" % (key,))
         config[key] = coerce_value(value)
 
     return config
@@ -91,7 +91,7 @@ def _escape_yaml_unsafe_chars(text):
     for ch in text:
         cp = ord(ch)
         if cp == 0x7F or (0x80 <= cp <= 0x9F) or cp in (0x2028, 0x2029):
-            out.append(f"\\u{cp:04x}")
+            out.append("\\u%04x" % cp)
         else:
             out.append(ch)
     return "".join(out)
@@ -109,7 +109,6 @@ def dump_yaml_config(config, use_pyyaml=True):
         return yaml.safe_dump(
             config,
             default_flow_style=False,
-            sort_keys=True,
             allow_unicode=False,
         )
 
@@ -121,7 +120,7 @@ def dump_yaml_config(config, use_pyyaml=True):
         encoded_val = _escape_yaml_unsafe_chars(
             json.dumps(config[key], ensure_ascii=False, allow_nan=False)
         )
-        lines.append(f"{key}: {encoded_val}\n")
+        lines.append("%s: %s\n" % (key, encoded_val))
     return "".join(lines)
 
 

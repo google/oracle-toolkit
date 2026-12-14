@@ -18,6 +18,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import yaml
 
 from ansible.inventory.manager import InventoryManager
@@ -109,6 +110,21 @@ class TestWriteInventoryConfig(unittest.TestCase):
         for use_pyyaml in (True, False):
             parsed = yaml.safe_load(writer.dump_yaml_config({}, use_pyyaml=use_pyyaml))
             self.assertEqual(parsed, {})
+
+    def test_dump_yaml_compatible_with_pyyaml_pre_5_1(self):
+        # PyYAML < 5.1 (e.g. 3.12 on RHEL 8) did not accept the sort_keys kwarg.
+        real_safe_dump = yaml.safe_dump
+
+        def legacy_safe_dump(data, default_flow_style=None, allow_unicode=None):
+            return real_safe_dump(
+                data,
+                default_flow_style=default_flow_style,
+                allow_unicode=allow_unicode,
+            )
+
+        with patch.object(writer.yaml, "safe_dump", side_effect=legacy_safe_dump):
+            dumped = writer.dump_yaml_config({"b": 2, "a": 1}, use_pyyaml=True)
+        self.assertEqual(yaml.safe_load(dumped), {"a": 1, "b": 2})
 
 
 class TestShellScriptsSerialization(unittest.TestCase):
