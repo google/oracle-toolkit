@@ -217,7 +217,7 @@
             oratab_lines: "{{ oratab_contents.content | b64decode | split('\n') }}"
 
         - name: Check for ORACLE_SID
-          shell: "grep -E {{ ('^' ~ ORACLE_SID ~ ':') | quote }} {{ oratab_path | quote }}"
+          shell: "grep -E {{ ('^' ~ (ORACLE_SID | regex_escape('posix_extended')) ~ ':') | quote }} {{ oratab_path | quote }}"
           register: oratab_results
           ignore_errors: true
 
@@ -231,7 +231,7 @@
             ORACLE_HOME: >-
               {{
                 (oratab_lines
-                 | select('match', '^' ~ ORACLE_SID ~ ':')
+                 | select('match', '^' ~ (ORACLE_SID | regex_escape) ~ ':')
                  | list
                  | first
                 ).split(':')[1]

@@ -288,6 +288,8 @@ for node in $(echo '${database_vm_nodes_json}' | jq -c '.[] | select(.role == "p
       send_ansible_completion_status "$exit_code"
       exit "$exit_code"
     fi
+    rm -f "$temp_log"
+    temp_log=""
 done
 
 
@@ -332,6 +334,8 @@ if [[ "$num_nodes" -gt 1 ]]; then
       send_ansible_completion_status "$exit_code"
       exit "$exit_code"
     fi
+    rm -f "$temp_log"
+    temp_log=""
   done
 fi
 

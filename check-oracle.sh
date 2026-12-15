@@ -29,7 +29,7 @@ export ANSIBLE_EXTRA_VARS=''
 export INVENTORY_FILE=''
 export AHF_LOCATION=''
 
-export AHF_LOCATION_PARAM='^gs://[a-z0-9][-a-z0-9._]*[a-z0-9]/[a-zA-Z0-9._/-]+$'
+export AHF_LOCATION_PARAM='^gs://[a-z0-9][-a-z0-9._]*[a-z0-9]/[a-zA-Z0-9._/-]*[a-zA-Z0-9._-]$'
 
 export ORACLE_SERVER=''
 export AHF_DIR='AHF'

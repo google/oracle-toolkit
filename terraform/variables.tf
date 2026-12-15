@@ -385,7 +385,7 @@ variable "db_password_secret" {
   default     = ""
 
   validation {
-    condition     = var.db_password_secret == "" || can(regex("^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$", var.db_password_secret))
+    condition     = var.db_password_secret == "" || can(regex("^projects/[a-zA-Z0-9._:-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$", var.db_password_secret))
     error_message = "db_password_secret must be in the format: projects/<project>/secrets/<secret_name>/versions/<version>"
   }
 }
@@ -402,7 +402,7 @@ variable "oracle_metrics_secret" {
   default     = ""
 
   validation {
-    condition     = var.oracle_metrics_secret == "" || can(regex("^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$", var.oracle_metrics_secret))
+    condition     = var.oracle_metrics_secret == "" || can(regex("^projects/[a-zA-Z0-9._:-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$", var.oracle_metrics_secret))
     error_message = "oracle_metrics_secret must be in the format: projects/<project>/secrets/<secret_name>/versions/<version>"
   }
 }

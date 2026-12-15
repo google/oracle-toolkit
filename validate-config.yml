@@ -135,14 +135,14 @@
     - name: Validate db_password_secret format
       ansible.builtin.assert:
         that:
-          - db_password_secret is match('^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$')
+          - db_password_secret is match('^projects/[a-zA-Z0-9._:-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$')
         fail_msg: "Invalid db-password-secret format."
       when: db_password_secret is defined and db_password_secret != ''
 
     - name: Validate oracle_metrics_secret format
       ansible.builtin.assert:
         that:
-          - oracle_metrics_secret is match('^projects/[a-zA-Z0-9._-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$')
+          - oracle_metrics_secret is match('^projects/[a-zA-Z0-9._:-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$')
         fail_msg: "Invalid oracle-metrics-secret format."
       when: oracle_metrics_secret is defined and oracle_metrics_secret != ''
 
@@ -266,21 +266,21 @@
     - name: Validate swap_blk_device
       ansible.builtin.assert:
         that:
-          - swap_blk_device is match('^/dev/[a-zA-Z0-9/_.-]+$')
+          - swap_blk_device is match('^/dev/[a-zA-Z0-9/_.:-]+$')
         fail_msg: "Invalid swap-blk-device format. Must be a device path."
       when: swap_blk_device is defined and swap_blk_device != ""
 
     - name: Validate ora_db_charset
       ansible.builtin.assert:
         that:
-          - ora_db_charset is match('^[A-Z0-9_]+$')
+          - ora_db_charset is match('^[A-Za-z0-9_]+$')
         fail_msg: "Invalid db-charset format."
       when: ora_db_charset is defined and ora_db_charset != ""
 
     - name: Validate ora_db_ncharset
       ansible.builtin.assert:
         that:
-          - ora_db_ncharset is match('^[A-Z0-9_]+$')
+          - ora_db_ncharset is match('^[A-Za-z0-9_]+$')
         fail_msg: "Invalid db-ncharset format."
       when: ora_db_ncharset is defined and ora_db_ncharset != ""
 

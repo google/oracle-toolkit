@@ -27,11 +27,9 @@ export ORACLE_HOME="${2}"
 export RSP_PATH="${3}"
 
 if [ -f "${ORACLE_HOME}/OPatch/ocm/bin/emocmrsp" ]; then
-   ocm_script="${RSP_PATH}/ocm.sh"
+   ocm_script="$(mktemp "${RSP_PATH}/ocm.sh.XXXXXX")" || exit 1
    trap 'rm -f "${ocm_script}"' EXIT
-   (
-      umask 077
-      cat <<EOF > "${ocm_script}"
+   cat <<EOF > "${ocm_script}"
 #!/usr/bin/expect -f
 set timeout -1
 spawn "${ORACLE_HOME}/OPatch/ocm/bin/emocmrsp" -no_banner -output "${RSP_PATH}/ocm.rsp"
@@ -41,7 +39,6 @@ expect "Do you wish to remain uninformed of security issues*"
 send "Y\n"
 expect eof
 EOF
-   )
    chmod 700 "${ocm_script}"
    "${ocm_script}"
 fi
