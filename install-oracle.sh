@@ -21,13 +21,21 @@ CONFIG_WRITER="${SCRIPT_DIR}/inventory_plugins/write_inventory_config.py"
 
 # Serializes the YAML_VARS associative array safely via write_inventory_config.py.
 # Arguments are forwarded directly to write_inventory_config.py (e.g. --output <file>
-# or --format json).
+# or --format unsafe-yaml).
 serialize_yaml_vars() {
   local key
   for key in "${!YAML_VARS[@]}"; do
     printf '%s\0%s\0' "${key}" "${YAML_VARS[$key]}"
   done | python3 "${CONFIG_WRITER}" "$@"
 }
+
+TEMP_EXTRA_VARS_FILE=""
+cleanup_temp_files() {
+  if [[ -n "${TEMP_EXTRA_VARS_FILE}" && -f "${TEMP_EXTRA_VARS_FILE}" ]]; then
+    rm -f "${TEMP_EXTRA_VARS_FILE}"
+  fi
+}
+trap cleanup_temp_files EXIT
 
 
 GETOPT_MANDATORY="ora-swlib-bucket:"
@@ -188,8 +196,9 @@ fi
 if [[ -n "${CUSTOM_INVENTORY_FILE}" ]]; then
   INVENTORY_FILE="${CUSTOM_INVENTORY_FILE}"
   if [[ ${#YAML_VARS[@]} -gt 0 ]]; then
-    EXTRA_VARS_JSON="$(serialize_yaml_vars --format json)"
-    ANSIBLE_ARGS+=("-e" "${EXTRA_VARS_JSON}")
+    TEMP_EXTRA_VARS_FILE=$(mktemp "${TMPDIR:-/tmp}/oracle_extra_vars.yml.XXXXXX")
+    serialize_yaml_vars --format unsafe-yaml --output "${TEMP_EXTRA_VARS_FILE}"
+    ANSIBLE_ARGS+=("-e" "@${TEMP_EXTRA_VARS_FILE}")
   fi
 else
   TEMP_CONFIG_FILE=$(mktemp gcp_oracle.yml.XXXXXX)

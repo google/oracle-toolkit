@@ -16,8 +16,8 @@
 r"""Serializes CLI key-value pairs into YAML or JSON for Ansible.
 
 Reads NUL-delimited key/value pairs from stdin (key\0value\0...) and writes
-either a YAML mapping file (for gcp_oracle.yml.*) or a JSON object on stdout
-(for `ansible-playbook -e`).
+a standard YAML mapping file (for gcp_oracle.yml.*), an Ansible !unsafe-tagged
+YAML mapping file (for `ansible-playbook -e @<file>`), or a JSON object.
 """
 
 import argparse
@@ -124,6 +124,73 @@ def dump_yaml_config(config, use_pyyaml=True):
     return "".join(lines)
 
 
+def _quote_unsafe_str(value):
+    """Encodes a string as a YAML scalar, tagging with !unsafe when it contains '{'.
+
+    Ansible's !unsafe constructor re-runs YAML implicit scalar resolution on
+    tagged scalars in ansible-core 2.19+, which would coerce quoted strings like
+    "12.2", "yes", "null", or "" into non-strings. Only strings containing '{'
+    can hold Jinja2 delimiters ({{, {%, {#), and no YAML implicit non-string
+    type contains '{', so tagging only strings with '{' blocks template
+    injection while preserving exact string types across Ansible 2.9 through 2.22+.
+    """
+    encoded = _escape_yaml_unsafe_chars(
+        json.dumps(value, ensure_ascii=False, allow_nan=False)
+    )
+    if "{" in value:
+        return "!unsafe " + encoded
+    return encoded
+
+
+def _render_unsafe_yaml(value, indent=0):
+    """Recursively renders a value as YAML with !unsafe tags on all strings."""
+    prefix = " " * indent
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return json.dumps(value, allow_nan=False)
+    if isinstance(value, str):
+        return _quote_unsafe_str(value)
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        lines = []
+        for item in value:
+            if isinstance(item, (list, dict)) and item:
+                lines.append("%s-\n%s" % (prefix, _render_unsafe_yaml(item, indent + 2)))
+            else:
+                lines.append("%s- %s" % (prefix, _render_unsafe_yaml(item, indent + 2)))
+        return "\n".join(lines)
+    if isinstance(value, dict):
+        if not value:
+            return "{}"
+        lines = []
+        for key in sorted(value):
+            val = value[key]
+            rendered_key = (
+                key if (indent == 0 and _KEY_RE.match(key)) else _quote_unsafe_str(key)
+            )
+            if isinstance(val, (list, dict)) and val:
+                lines.append(
+                    "%s%s:\n%s" % (prefix, rendered_key, _render_unsafe_yaml(val, indent + 2))
+                )
+            else:
+                lines.append(
+                    "%s%s: %s" % (prefix, rendered_key, _render_unsafe_yaml(val, indent + 2))
+                )
+        return "\n".join(lines)
+    raise TypeError("Unsupported value type for YAML serialization: %r" % (type(value),))
+
+
+def dump_unsafe_yaml_config(config):
+    """Serializes config as Ansible YAML tagging all string leaves with !unsafe."""
+    if not config:
+        return "{}\n"
+    return _render_unsafe_yaml(config, indent=0) + "\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Serialize NUL-delimited CLI variables to YAML or JSON."
@@ -134,7 +201,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--format",
-        choices=("yaml", "json"),
+        choices=("yaml", "unsafe-yaml", "json"),
         default="yaml",
         help="Output format (default: yaml).",
     )
@@ -144,6 +211,8 @@ def main(argv=None):
 
     if args.format == "json":
         rendered = dump_json_for_ansible(config)
+    elif args.format == "unsafe-yaml":
+        rendered = dump_unsafe_yaml_config(config)
     else:
         rendered = dump_yaml_config(config)
 

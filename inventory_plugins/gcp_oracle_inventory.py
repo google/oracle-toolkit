@@ -15,6 +15,7 @@ DOCUMENTATION = r'''
 
 from ansible.plugins.inventory import BaseInventoryPlugin
 from ansible.errors import AnsibleParserError
+from ansible.utils.unsafe_proxy import wrap_var
 import yaml
 import os
 
@@ -95,7 +96,7 @@ class InventoryModule(BaseInventoryPlugin):
         ssh_host = self.config_data.get('instance_ip_addr')
         self.inventory.add_host(hostname, group=DEFAULT_HOSTGROUP_NAME)
         host = self.inventory.get_host(hostname)
-        host.set_variable('ansible_ssh_host', ssh_host)
+        host.set_variable('ansible_ssh_host', wrap_var(ssh_host))
         self._set_common_variables(hostname)
 
     def _populate_dg_inventory(self):
@@ -106,7 +107,7 @@ class InventoryModule(BaseInventoryPlugin):
         standby_ssh_host = self.config_data.get('instance_ip_addr')
         self.inventory.add_host(standby_hostname, group=DEFAULT_HOSTGROUP_NAME)
         standby_host = self.inventory.get_host(standby_hostname)
-        standby_host.set_variable('ansible_ssh_host', standby_ssh_host)
+        standby_host.set_variable('ansible_ssh_host', wrap_var(standby_ssh_host))
         standby_host.set_variable('is_standby_node', True)
         self._set_common_variables(standby_hostname)
 
@@ -115,18 +116,18 @@ class InventoryModule(BaseInventoryPlugin):
         primary_ssh_host = self.config_data.get('primary_ip_addr')
         self.inventory.add_host('primary1', group='primary')
         primary_host = self.inventory.get_host('primary1')
-        primary_host.set_variable('ansible_ssh_host', primary_ssh_host)
+        primary_host.set_variable('ansible_ssh_host', wrap_var(primary_ssh_host))
         primary_host.set_variable('is_primary_node', True)
 
         # Explicitly set connection vars for both hosts
         ssh_user = self.config_data.get('_instance_ssh_user')
         ssh_key = self.config_data.get('_instance_ssh_key')
         if ssh_user:
-            standby_host.set_variable('ansible_ssh_user', ssh_user)
-            primary_host.set_variable('ansible_ssh_user', ssh_user)
+            standby_host.set_variable('ansible_ssh_user', wrap_var(ssh_user))
+            primary_host.set_variable('ansible_ssh_user', wrap_var(ssh_user))
         if ssh_key:
-            standby_host.set_variable('ansible_ssh_private_key_file', ssh_key)
-            primary_host.set_variable('ansible_ssh_private_key_file', ssh_key)
+            standby_host.set_variable('ansible_ssh_private_key_file', wrap_var(ssh_key))
+            primary_host.set_variable('ansible_ssh_private_key_file', wrap_var(ssh_key))
 
 
     def _populate_rac_inventory(self):
@@ -145,18 +146,18 @@ class InventoryModule(BaseInventoryPlugin):
                 host = self.inventory.get_host(hostname)
 
                 # Set node-specific vars from the cluster config
-                host.set_variable('ansible_ssh_host', ssh_host)
-                host.set_variable('vip_name', node.get('vip_name'))
-                host.set_variable('vip_ip', node.get('vip_ip'))
+                host.set_variable('ansible_ssh_host', wrap_var(ssh_host))
+                host.set_variable('vip_name', wrap_var(node.get('vip_name')))
+                host.set_variable('vip_ip', wrap_var(node.get('vip_ip')))
 
                 # Set common vars from the top-level config
                 for key, value in common_vars.items():
-                    host.set_variable(key, value)
+                    host.set_variable(key, wrap_var(value))
 
             # Set cluster-wide parameters as group variables for the 'dbasm' group
             for key, value in cluster.items():
                 if key != 'nodes':
-                    self.inventory.groups[DEFAULT_HOSTGROUP_NAME].set_variable(key, value)
+                    self.inventory.groups[DEFAULT_HOSTGROUP_NAME].set_variable(key, wrap_var(value))
 
     def _set_common_variables(self, hostname):
         '''Set common variables for a host'''
@@ -164,4 +165,4 @@ class InventoryModule(BaseInventoryPlugin):
         if host:
             # Set all config values as host variables
             for key, value in self.config_data.items():
-                host.set_variable(key, value)
+                host.set_variable(key, wrap_var(value))
