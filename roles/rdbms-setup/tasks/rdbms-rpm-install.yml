@@ -13,13 +13,23 @@
 # limitations under the License.
 
 ---
+- name: Verify SHA-256 checksum is defined for all Oracle RPMs
+  ansible.builtin.assert:
+    that:
+      - item.sha256sum is defined
+      - item.sha256sum is string
+      - item.sha256sum is match('^[0-9a-fA-F]{64}$')
+    fail_msg: >-
+      Missing or invalid sha256sum for {{ item.name | basename }} in rdbms_software.yml.
+  loop: "{{ osw }}"
+  tags: rdbms-setup
+
 - name: Compute SHA-256 checksum for Oracle RPMs
   ansible.builtin.stat:
     path: "{{ swlib_path }}/{{ item.name | basename }}"
     checksum_algorithm: sha256
     get_checksum: true
   loop: "{{ osw }}"
-  when: item.sha256sum is defined and item.sha256sum | length > 0
   register: rpm_checksums
   tags: rdbms-setup
 
@@ -33,7 +43,6 @@
       expected {{ item.item.sha256sum | lower }},
       got {{ item.stat.checksum | default('missing') | lower }}.
   loop: "{{ rpm_checksums.results }}"
-  when: not (item.skipped | default(false))
   tags: rdbms-setup
 
 - name: Install Oracle RPM
