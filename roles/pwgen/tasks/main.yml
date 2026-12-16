@@ -25,3 +25,10 @@
 - name: Generate random password
   command: "{{ pwgen_path }}/{{ pwgen_file }} '{{ pwgen_len | default('') }}' '{{ pwgen_chars | default('@+~*') }}'"
   register: pwgen_output
+  failed_when: false # exit code is checked below to surface stderr without logging stdout
+  no_log: true
+
+- name: Fail if password generation failed
+  fail:
+    msg: "pwgen failed with rc={{ pwgen_output.rc | default('unknown') }}: stderr={{ pwgen_output.stderr | default(pwgen_output.msg | default('')) }}"
+  when: (pwgen_output.rc | default(1)) != 0

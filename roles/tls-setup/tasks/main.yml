@@ -39,73 +39,101 @@
   changed_when: false
   no_log: true
 
-- name: tls-setup | Write Parsed TLS Artifacts to Disk
+- name: tls-setup | Write Public Server Certificate to Disk
   copy:
-    content: "{{ item.content }}"
-    dest: "{{ tls_wallet_dir }}/{{ item.dest }}"
+    content: "{{ (tls_secret_raw.stdout | from_json).cert }}"
+    dest: "{{ tls_wallet_dir }}/cert.pem"
     owner: "{{ oracle_user }}"
     group: "{{ oracle_group }}"
     mode: '0600'
   no_log: true
   become: true
   become_user: "{{ oracle_user }}"
-  loop:
-    - { dest: 'key.pem', content: "{{ (tls_secret_raw.stdout | from_json).key }}" }
-    - { dest: 'cert.pem', content: "{{ (tls_secret_raw.stdout | from_json).cert }}" }
 
-- name: tls-setup | Create PKCS12 Keystore Intermediate
-  shell: >
-    openssl pkcs12 -export -in "{{ tls_wallet_dir }}/cert.pem"
-    -inkey "{{ tls_wallet_dir }}/key.pem"
-    -out "{{ tls_wallet_dir }}/intermediate.p12"
-    -name "oracle-db-server"
-    -passout pass:"$WALLET_PWD"
-  args:
-    creates: "{{ tls_wallet_dir }}/intermediate.p12"
+- name: tls-setup | Check if Oracle Auto Login Wallet already exists
+  stat:
+    path: "{{ tls_wallet_dir }}/cwallet.sso"
+  register: tls_cwallet_stat
   become: true
   become_user: "{{ oracle_user }}"
-  environment:
-    WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
-  no_log: true
 
-- name: tls-setup | Create Empty Oracle Wallet
-  shell: >
-    orapki wallet create -wallet "{{ tls_wallet_dir }}" -pwd "$WALLET_PWD"
-  args:
-    creates: "{{ tls_wallet_dir }}/ewallet.p12"
-  become: true
-  become_user: "{{ oracle_user }}"
-  environment:
-    ORACLE_HOME: "{{ oracle_home }}"
-    PATH: "{{ oracle_home }}/bin:/usr/local/bin:/usr/bin:/bin"
-    WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
-  no_log: true
+- name: tls-setup | Build Oracle Wallet and Clean Up Raw Key Material
+  when: not tls_cwallet_stat.stat.exists
+  block:
+    - name: tls-setup | Write Private Key Temporarily to Disk
+      copy:
+        content: "{{ (tls_secret_raw.stdout | from_json).key }}"
+        dest: "{{ tls_wallet_dir }}/key.pem"
+        owner: "{{ oracle_user }}"
+        group: "{{ oracle_group }}"
+        mode: '0600'
+      no_log: true
+      become: true
+      become_user: "{{ oracle_user }}"
 
-- name: tls-setup | Import PKCS12 into Oracle Wallet
-  shell: >
-    orapki wallet import_pkcs12 -wallet "{{ tls_wallet_dir }}"
-    -pkcs12file "{{ tls_wallet_dir }}/intermediate.p12"
-    -pwd "$WALLET_PWD" -pkcs12pwd "$WALLET_PWD"
-  become: true
-  become_user: "{{ oracle_user }}"
-  environment:
-    ORACLE_HOME: "{{ oracle_home }}"
-    PATH: "{{ oracle_home }}/bin:/usr/local/bin:/usr/bin:/bin"
-    WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
-  no_log: true
+    - name: tls-setup | Create PKCS12 Keystore Intermediate
+      shell: >
+        openssl pkcs12 -export -in "{{ tls_wallet_dir }}/cert.pem"
+        -inkey "{{ tls_wallet_dir }}/key.pem"
+        -out "{{ tls_wallet_dir }}/intermediate.p12"
+        -name "oracle-db-server"
+        -passout env:WALLET_PWD
+      args:
+        creates: "{{ tls_wallet_dir }}/intermediate.p12"
+      become: true
+      become_user: "{{ oracle_user }}"
+      environment:
+        WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
+      no_log: true
 
-- name: tls-setup | Create Oracle Auto Login Wallet
-  shell: >
-    orapki wallet create -wallet "{{ tls_wallet_dir }}" -auto_login -pwd "$WALLET_PWD"
-  args:
-    creates: "{{ tls_wallet_dir }}/cwallet.sso"
-  become: true
-  become_user: "{{ oracle_user }}"
-  environment:
-    ORACLE_HOME: "{{ oracle_home }}"
-    PATH: "{{ oracle_home }}/bin:/usr/local/bin:/usr/bin:/bin"
-    WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
-  no_log: true
+    - name: tls-setup | Create Empty Oracle Wallet
+      shell: >
+        orapki wallet create -wallet "{{ tls_wallet_dir }}" -pwd "$WALLET_PWD"
+      args:
+        creates: "{{ tls_wallet_dir }}/ewallet.p12"
+      become: true
+      become_user: "{{ oracle_user }}"
+      environment:
+        ORACLE_HOME: "{{ oracle_home }}"
+        PATH: "{{ oracle_home }}/bin:/usr/local/bin:/usr/bin:/bin"
+        WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
+      no_log: true
+
+    - name: tls-setup | Import PKCS12 into Oracle Wallet
+      shell: >
+        orapki wallet import_pkcs12 -wallet "{{ tls_wallet_dir }}"
+        -pkcs12file "{{ tls_wallet_dir }}/intermediate.p12"
+        -pwd "$WALLET_PWD" -pkcs12pwd "$WALLET_PWD"
+      become: true
+      become_user: "{{ oracle_user }}"
+      environment:
+        ORACLE_HOME: "{{ oracle_home }}"
+        PATH: "{{ oracle_home }}/bin:/usr/local/bin:/usr/bin:/bin"
+        WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
+      no_log: true
+
+    - name: tls-setup | Create Oracle Auto Login Wallet
+      shell: >
+        orapki wallet create -wallet "{{ tls_wallet_dir }}" -auto_login -pwd "$WALLET_PWD"
+      args:
+        creates: "{{ tls_wallet_dir }}/cwallet.sso"
+      become: true
+      become_user: "{{ oracle_user }}"
+      environment:
+        ORACLE_HOME: "{{ oracle_home }}"
+        PATH: "{{ oracle_home }}/bin:/usr/local/bin:/usr/bin:/bin"
+        WALLET_PWD: "{{ (tls_secret_raw.stdout | from_json).pwd }}"
+      no_log: true
+  always:
+    - name: tls-setup | Remove Unencrypted Private Key and Intermediate PKCS12
+      file:
+        path: "{{ tls_wallet_dir }}/{{ item }}"
+        state: absent
+      loop:
+        - "key.pem"
+        - "intermediate.p12"
+      become: true
+      become_user: "{{ oracle_user }}"
 
 - name: tls-setup | Find all files in wallet directory
   find:
@@ -236,7 +264,7 @@
       become_user: "{{ oracle_user }}"
 
     - name: tls-setup | Create Empty Client Oracle Wallet
-      command: >
+      shell: >
         orapki wallet create -wallet "{{ tls_wallet_dir }}/client_bundle_staging"
         -pwd "$WALLET_PWD"
       args:
@@ -250,7 +278,7 @@
       no_log: true
 
     - name: tls-setup | Import Root CA as Trusted Certificate
-      command: >
+      shell: >
         orapki wallet add -wallet "{{ tls_wallet_dir }}/client_bundle_staging"
         -trusted_cert -cert "{{ tls_wallet_dir }}/client_bundle_staging/root-ca.pem"
         -pwd "$WALLET_PWD"
@@ -263,7 +291,7 @@
       no_log: true
 
     - name: tls-setup | Create Client Auto Login Wallet Snapshot
-      command: >
+      shell: >
         orapki wallet create -wallet "{{ tls_wallet_dir }}/client_bundle_staging"
         -auto_login -pwd "$WALLET_PWD"
       args:

@@ -38,8 +38,9 @@
     dest: /root/gcp-swlib-credentials.json
     owner: root
     group: root
-    mode: a=rwx
-  when: swlib_gcs_service_account_file != ""
+    mode: '0600'
+  diff: false
+  when: swlib_gcs_service_account_file | default('') | length > 0
 
 - name: gcsfuse | Mount gcs-swlib-storage using service_account
   mount:
@@ -48,7 +49,7 @@
     fstype: gcsfuse
     opts: ro,user,allow_other,key_file=/root/gcp-swlib-credentials.json
     state: mounted
-  when: swlib_gcs_service_account_file is defined
+  when: swlib_gcs_service_account_file | default('') | length > 0
 
 - name: gcsfuse | Mount gcs-swlib-storage with instance service_account
   mount:
@@ -57,4 +58,4 @@
     fstype: gcsfuse
     opts: ro,user,allow_other
     state: mounted
-  when: swlib_gcs_service_account_file is not defined
+  when: swlib_gcs_service_account_file | default('') | length == 0

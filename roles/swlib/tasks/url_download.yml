@@ -22,7 +22,24 @@
     status_code:
       - 200
       - 304
+  register: opatch_download_result
+  failed_when: false # checked below so HTTP errors stay visible without logging URL_HEADERS
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   with_items: "{{ opatch_file_list | unique }}"
+
+- name: url_download | Fail if OPatch download failed
+  vars:
+    failed_downloads: >-
+      {%- set errs = [] -%}
+      {%- for r in opatch_download_result.results | default([]) -%}
+      {%- if not (r.skipped | default(false)) and ((r.status | default(-1)) not in [200, 304] or (r.status == 200 and r.path is not defined)) -%}
+      {%- set _ = errs.append((r.url | default(r.item | string)) ~ ' (status=' ~ (r.status | default('unknown')) ~ '): ' ~ (r.msg | default('download failed'))) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ errs | join('; ') }}
+  fail:
+    msg: "OPatch download failed: {{ failed_downloads }}"
+  when: failed_downloads | length > 0
 
 - name: url_download | Download base software files using file_name or alt_name
   uri:
@@ -32,9 +49,24 @@
     status_code:
       - 200
       - 304
-  with_items: "{{ base_sw_file_list | unique }}"
   register: download_result
-  failed_when: download_result is failed and download_result.status not in [200, 304, 404]
+  failed_when: false # checked below so HTTP errors stay visible without logging URL_HEADERS
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
+  with_items: "{{ base_sw_file_list | unique }}"
+
+- name: url_download | Fail if base software download failed
+  vars:
+    failed_downloads: >-
+      {%- set errs = [] -%}
+      {%- for r in download_result.results | default([]) -%}
+      {%- if not (r.skipped | default(false)) and ((r.status | default(-1)) not in [200, 304, 404] or (r.status == 200 and r.path is not defined)) -%}
+      {%- set _ = errs.append((r.url | default(r.item.file_name | default(r.item | string))) ~ ' (status=' ~ (r.status | default('unknown')) ~ '): ' ~ (r.msg | default('download failed'))) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ errs | join('; ') }}
+  fail:
+    msg: "Base software download failed: {{ failed_downloads }}"
+  when: failed_downloads | length > 0
 
 - name: url_download | Retry with alt_name if file_name fails
   uri:
@@ -44,10 +76,27 @@
     status_code:
       - 200
       - 304
+  register: alt_download_result
+  failed_when: false # checked below so HTTP errors stay visible without logging URL_HEADERS
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   when:
     - item.previous_try_status == 404
     - not free_edition
   with_items: "{{ download_result | json_query('results[*].{file_name:item.file_name,alt_name:item.alt_name,previous_try_status:status}') }}"
+
+- name: url_download | Fail if base software alt_name download failed
+  vars:
+    failed_downloads: >-
+      {%- set errs = [] -%}
+      {%- for r in alt_download_result.results | default([]) -%}
+      {%- if not (r.skipped | default(false)) and ((r.status | default(-1)) not in [200, 304] or (r.status == 200 and r.path is not defined)) -%}
+      {%- set _ = errs.append((r.url | default(r.item.alt_name | default(r.item | string))) ~ ' (status=' ~ (r.status | default('unknown')) ~ '): ' ~ (r.msg | default('download failed'))) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ errs | join('; ') }}
+  fail:
+    msg: "Base software alt_name download failed: {{ failed_downloads }}"
+  when: failed_downloads | length > 0
 
 - name: url_download | Download patch files
   uri:
@@ -57,4 +106,21 @@
     status_code:
       - 200
       - 304
+  register: patch_download_result
+  failed_when: false # checked below so HTTP errors stay visible without logging URL_HEADERS
+  no_log: "{{ (lookup('env', 'URL_HEADERS') | length) > 0 }}"
   with_items: "{{ patch_file_list | unique }}"
+
+- name: url_download | Fail if patch download failed
+  vars:
+    failed_downloads: >-
+      {%- set errs = [] -%}
+      {%- for r in patch_download_result.results | default([]) -%}
+      {%- if not (r.skipped | default(false)) and ((r.status | default(-1)) not in [200, 304] or (r.status == 200 and r.path is not defined)) -%}
+      {%- set _ = errs.append((r.url | default(r.item | string)) ~ ' (status=' ~ (r.status | default('unknown')) ~ '): ' ~ (r.msg | default('download failed'))) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ errs | join('; ') }}
+  fail:
+    msg: "Patch download failed: {{ failed_downloads }}"
+  when: failed_downloads | length > 0

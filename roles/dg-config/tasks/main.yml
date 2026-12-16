@@ -137,6 +137,8 @@
           tempfile:
             state: file
           register: temp_file
+          delegate_to: localhost
+          become: false
 
         - name: dg-config | Get primary password file info from srvctl
           shell: |
@@ -199,6 +201,8 @@
           file:
             path: "{{ temp_file.path }}"
             state: absent
+          delegate_to: localhost
+          become: false
           when: temp_file.path is defined
 
     - name: Check if the Data Guard configuration already exists on the primary

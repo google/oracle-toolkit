@@ -40,6 +40,7 @@
     prompt: Enter password for RHEL support
     echo: false
   register: rhel_password
+  no_log: true
   when: '"Status:         Subscribed" not in rhsm_status.stdout'
   tags: host-provision
 
