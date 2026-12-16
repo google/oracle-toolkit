@@ -36,8 +36,8 @@
       ansible.builtin.assert:
         that:
           - ora_swlib_bucket is defined # no default value set in group_vars/all.yml
-          - ora_swlib_bucket is match('^(gs:\/\/|https?:\/\/)')
-        fail_msg: "Invalid ora-swlib-bucket '{{ ora_swlib_bucket }}'. Must be defined and start with gs:// or http(s)://."
+          - ora_swlib_bucket is match('^(gs|https?)://[a-zA-Z0-9._:-]+(/[a-zA-Z0-9._/%+-]*)?$')
+        fail_msg: "Invalid ora-swlib-bucket '{{ ora_swlib_bucket }}'. Must be a valid gs:// or http(s):// URI without spaces or shell metacharacters."
       when: oracle_edition != 'FREE'
 
     - name: Validate ora_swlib_type value
@@ -135,21 +135,21 @@
     - name: Validate db_password_secret format
       ansible.builtin.assert:
         that:
-          - db_password_secret is match('^projects/[^/]+/secrets/[^/]+/versions/[^/]+$')
+          - db_password_secret is match('^projects/[a-zA-Z0-9._:-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$')
         fail_msg: "Invalid db-password-secret format."
       when: db_password_secret is defined and db_password_secret != ''
 
     - name: Validate oracle_metrics_secret format
       ansible.builtin.assert:
         that:
-          - oracle_metrics_secret is match('^projects/[^/]+/secrets/[^/]+/versions/[^/]+$')
+          - oracle_metrics_secret is match('^projects/[a-zA-Z0-9._:-]+/secrets/[a-zA-Z0-9_-]+/versions/[a-zA-Z0-9_-]+$')
         fail_msg: "Invalid oracle-metrics-secret format."
       when: oracle_metrics_secret is defined and oracle_metrics_secret != ''
 
     - name: Validate workload agent dependency
       ansible.builtin.assert:
         that:
-          - install_workload_agent
+          - install_workload_agent | bool
         fail_msg: "install-workload-agent must be true when oracle-metrics-secret is defined."
       when: oracle_metrics_secret is defined and oracle_metrics_secret != ''
 
@@ -228,8 +228,8 @@
     - name: Validate NFS backup mount
       ansible.builtin.assert:
         that:
-          - _nfs_backup_mount is match('^[[:alnum:][:punct:]]*:[[:alnum:][:punct:]]*$')
-        fail_msg: "Invalid nfs-backup-mount format. Must match '^[[:alnum:][:punct:]]*:[[:alnum:][:punct:]]*$'."
+          - _nfs_backup_mount is match('^[a-zA-Z0-9._:\[\]-]+:/[a-zA-Z0-9._/-]*$')
+        fail_msg: "Invalid nfs-backup-mount format. Must be host:/export/path."
       when: _nfs_backup_mount is defined and _nfs_backup_mount != ''
 
     - name: Validate db_domain
@@ -259,30 +259,30 @@
     - name: Validate compatible_rdbms
       ansible.builtin.assert:
         that:
-          - compatible_rdbms is match('^[0-9][0-9]\.[0-9].*')
+          - compatible_rdbms is match('^[0-9]{2}(\.[0-9]+){1,4}$')
         fail_msg: "Invalid compatible-rdbms format."
       when: compatible_rdbms is defined and compatible_rdbms != '0'
 
     - name: Validate swap_blk_device
       ansible.builtin.assert:
         that:
-          - swap_blk_device is match('^/dev/.+')
+          - swap_blk_device is match('^/dev/[a-zA-Z0-9/_.:-]+$')
         fail_msg: "Invalid swap-blk-device format. Must be a device path."
       when: swap_blk_device is defined and swap_blk_device != ""
 
-    - name: Validate db_charset
+    - name: Validate ora_db_charset
       ansible.builtin.assert:
         that:
-          - db_charset is match('^[A-Z0-9]+$')
+          - ora_db_charset is match('^[A-Za-z0-9_]+$')
         fail_msg: "Invalid db-charset format."
-      when: db_charset is defined
+      when: ora_db_charset is defined and ora_db_charset != ""
 
-    - name: Validate db_ncharset
+    - name: Validate ora_db_ncharset
       ansible.builtin.assert:
         that:
-          - db_ncharset is match('^[A-Z0-9]+$')
+          - ora_db_ncharset is match('^[A-Za-z0-9_]+$')
         fail_msg: "Invalid db-ncharset format."
-      when: ora_db_ncharset is defined
+      when: ora_db_ncharset is defined and ora_db_ncharset != ""
 
     - name: Validate instance_hostname
       ansible.builtin.assert:
@@ -306,7 +306,8 @@
         that:
           - instance_ip_addr is defined # no default value set in group_vars/all.yml
           - instance_ip_addr | length > 0
-        fail_msg: "instance-ip-addr must not be empty."
+          - instance_ip_addr is match('^[a-zA-Z0-9.:_-]+$')
+        fail_msg: "instance-ip-addr must be a valid IP address or hostname."
       when: cluster_type != 'RAC'
 
     - name: Validate instance_ssh_user
@@ -341,7 +342,8 @@
         that:
           - primary_ip_addr is defined
           - primary_ip_addr | length > 0
-        fail_msg: "primary-ip-addr must not be empty"
+          - primary_ip_addr is match('^[a-zA-Z0-9.:_-]+$')
+        fail_msg: "primary-ip-addr must be a valid IP address or hostname."
       when: primary_ip_addr is defined
 
     - name: Validate instance_ip_addr and primary_ip_addr are not the same

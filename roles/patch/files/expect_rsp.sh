@@ -22,22 +22,23 @@
 #    $3: Destination for the response file
 #
 
-export ORACLE_BASE=${1}
-export ORACLE_HOME=${2}
-export RSP_PATH=${3}
+export ORACLE_BASE="${1}"
+export ORACLE_HOME="${2}"
+export RSP_PATH="${3}"
 
 if [ -f "${ORACLE_HOME}/OPatch/ocm/bin/emocmrsp" ]; then
-   cat <<EOF > ${RSP_PATH}/ocm.sh
+   ocm_script="$(mktemp "${RSP_PATH}/ocm.sh.XXXXXX")" || exit 1
+   trap 'rm -f "${ocm_script}"' EXIT
+   cat <<EOF > "${ocm_script}"
 #!/usr/bin/expect -f
 set timeout -1
-spawn ${ORACLE_HOME}/OPatch/ocm/bin/emocmrsp -no_banner -output ${RSP_PATH}/ocm.rsp
+spawn "${ORACLE_HOME}/OPatch/ocm/bin/emocmrsp" -no_banner -output "${RSP_PATH}/ocm.rsp"
 expect "Email address/User Name:"
 send "\n"
 expect "Do you wish to remain uninformed of security issues*"
 send "Y\n"
 expect eof
 EOF
-   chmod 700 ${RSP_PATH}/ocm.sh
-   ${RSP_PATH}/ocm.sh
-   rm ${RSP_PATH}/ocm.sh
+   chmod 700 "${ocm_script}"
+   "${ocm_script}"
 fi

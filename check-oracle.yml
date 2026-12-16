@@ -70,10 +70,19 @@
 
         - name: Copy AHF file from Google Storage
           become: false
-          vars:
-            local_ahf_path: "/tmp/{{ AHF_LOCATION | basename }}"
-
           block:
+            - name: Create temporary staging directory for AHF on control node
+              ansible.builtin.tempfile:
+                state: directory
+                prefix: ahf_download.
+              register: local_ahf_dir
+              delegate_to: localhost
+              become: false
+
+            - name: Set local AHF staging path
+              set_fact:
+                local_ahf_path: "{{ local_ahf_dir.path }}/{{ AHF_LOCATION | basename }}"
+
             - name: Local AHF File
               debug:
                 msg: "AHF File Source: {{ local_ahf_path }}"
@@ -86,9 +95,14 @@
 
             - name: Download AHF file from Google Storage to the ansible control node.
               become: false
-              local_action:
-                module: command
-                cmd: gcloud storage cp "{{ AHF_LOCATION }}" "{{ local_ahf_path }}"
+              delegate_to: localhost
+              command:
+                argv:
+                  - gcloud
+                  - storage
+                  - cp
+                  - "{{ AHF_LOCATION }}"
+                  - "{{ local_ahf_path }}"
               register: gsutil_result
               changed_when: gsutil_result.rc == 0
 
@@ -111,13 +125,14 @@
                 src: "{{ local_ahf_path }}"
                 dest: "{{ ahf_extract_path }}/{{ AHF_LOCATION | basename }}"
               when: file_status_check.stat.exists
-
-            - name: remove local AHF file.
+          always:
+            - name: Remove local AHF staging directory
               become: false
               file:
-                path: "{{ local_ahf_path }}"
+                path: "{{ local_ahf_dir.path }}"
                 state: absent
               delegate_to: localhost
+              when: local_ahf_dir.path is defined
 
         - name: Get status of remote zip
           become: true
@@ -202,7 +217,7 @@
             oratab_lines: "{{ oratab_contents.content | b64decode | split('\n') }}"
 
         - name: Check for ORACLE_SID
-          shell: "grep ^{{ ORACLE_SID }} {{ oratab_path }}"
+          shell: "grep -E {{ ('^' ~ (ORACLE_SID | regex_escape('posix_extended')) ~ ':') | quote }} {{ oratab_path | quote }}"
           register: oratab_results
           ignore_errors: true
 
@@ -216,7 +231,7 @@
             ORACLE_HOME: >-
               {{
                 (oratab_lines
-                 | select('match', '^' ~ ORACLE_SID ~ ':')
+                 | select('match', '^' ~ (ORACLE_SID | regex_escape) ~ ':')
                  | list
                  | first
                 ).split(':')[1]
@@ -229,71 +244,79 @@
             msg: "Found ORACLE_HOME={{ ORACLE_HOME }}"
             verbosity: 0
 
-        - name: Get a tmpfile name
-          set_fact:
-            TMPFILE: "{{ lookup('pipe','mktemp -t orachk.XXXXXX') }}"
+        - name: Run ORAchk and collect report with temporary file cleanup
+          block:
+            - name: Create temporary log file on target host
+              become: true
+              ansible.builtin.tempfile:
+                state: file
+                prefix: orachk.
+              register: orachk_tmpfile
 
-        # create a temporary log file from the orachk run
-        # this can be used the location of the zip file created by ORAchk
-        - name: Run ORAchk
-          become: true
-          shell: "ORACLE_PATH={{ orachk_script_dir }} SQLPATH={{ orachk_script_dir }} {{ ORACHK_BASE }}/orachk/orachk -s -dbconfig {{ ORACLE_HOME }}%{{ ORACLE_SID }} -showpass -profile dba | tee {{ TMPFILE }}"
-          environment:
-            ORACLE_SID: "{{ ORACLE_SID }}"
-            PATH: "{{ extended_path }}"
-          args:
-            chdir: "{{ orachk_script_dir }}"
+            # create a temporary log file from the orachk run
+            # this can be used the location of the zip file created by ORAchk
+            - name: Run ORAchk
+              become: true
+              shell: "ORACLE_PATH={{ orachk_script_dir | quote }} SQLPATH={{ orachk_script_dir | quote }} {{ (ORACHK_BASE ~ '/orachk/orachk') | quote }} -s -dbconfig {{ (ORACLE_HOME ~ '%' ~ ORACLE_SID) | quote }} -showpass -profile dba | tee {{ orachk_tmpfile.path | quote }}"
+              environment:
+                ORACLE_SID: "{{ ORACLE_SID }}"
+                PATH: "{{ extended_path }}"
+              args:
+                chdir: "{{ orachk_script_dir }}"
 
-        - name: Get ORAchk tmpfile status
-          stat:
-            path: "{{ TMPFILE }}"
-          register: tmpfile_location
+            - name: Get ORAchk tmpfile status
+              become: true
+              stat:
+                path: "{{ orachk_tmpfile.path }}"
+              register: tmpfile_location
 
-        - name: Check that ORAchk tmpfile exists
-          fail:
-            msg: "Could not find ORAchk tmpfile {{ TMPFILE }}"
-          when: not tmpfile_location.stat.exists
+            - name: Check that ORAchk tmpfile exists
+              fail:
+                msg: "Could not find ORAchk tmpfile {{ orachk_tmpfile.path }}"
+              when: not tmpfile_location.stat.exists
 
-        - name: Retrieve ORAchk zipfile name from tmpfile
-          shell: "grep UPLOAD {{ TMPFILE }} | awk '{ print $NF }'"
-          register: orachk_file_info
+            - name: Retrieve ORAchk zipfile name from tmpfile
+              become: true
+              shell: "grep UPLOAD {{ orachk_tmpfile.path | quote }} | awk '{ print $NF }'"
+              register: orachk_file_info
 
-        - name: Get a tmpfile name
-          set_fact:
-            ORACHK_RPT_FILE: "{{ orachk_file_info.stdout }}"
+            - name: Get a tmpfile name
+              set_fact:
+                ORACHK_RPT_FILE: "{{ orachk_file_info.stdout }}"
 
-        - name: Verify ORAchk Report File Existence
-          become: true
-          stat:
-            path: "{{ ORACHK_RPT_FILE }}"
-          register: orachk_rpt_location
+            - name: Verify ORAchk Report File Existence
+              become: true
+              stat:
+                path: "{{ ORACHK_RPT_FILE }}"
+              register: orachk_rpt_location
 
-        - name: Was ORAchk report name found
-          fail:
-            msg: "Could not locate ORAchk report file {{ ORACHK_RPT_FILE }}"
-          when: not orachk_rpt_location.stat.exists
+            - name: Was ORAchk report name found
+              fail:
+                msg: "Could not locate ORAchk report file {{ ORACHK_RPT_FILE }}"
+              when: not orachk_rpt_location.stat.exists
 
-        - name: Create /tmp/orachk directory for the zip files
-          become: false
-          file:
-            path: /tmp/orachk/
-            state: directory
-            mode: "0700"
+            - name: Create /tmp/orachk directory for the zip files
+              become: false
+              delegate_to: localhost
+              file:
+                path: /tmp/orachk/
+                state: directory
+                mode: "0700"
 
-        - name: Fetch the ORAchk zipfile
-          become: true
-          fetch:
-            src: "{{ ORACHK_RPT_FILE }}"
-            dest: /tmp/orachk/
-            flat: true
-          register: fetch_result
-
-        - name: Remove temporary file on controller
-          file:
-            path: "{{ TMPFILE }}"
-            state: absent
-          delegate_to: localhost
-          when: TMPFILE is defined
+            - name: Fetch the ORAchk zipfile
+              become: true
+              fetch:
+                src: "{{ ORACHK_RPT_FILE }}"
+                dest: /tmp/orachk/
+                flat: true
+              register: fetch_result
+          always:
+            - name: Remove temporary file on target host
+              become: true
+              file:
+                path: "{{ orachk_tmpfile.path }}"
+                state: absent
+              when: orachk_tmpfile.path is defined
 
         - name: Deconfigure Expedited Testing
           become: true

@@ -29,7 +29,7 @@ export ANSIBLE_EXTRA_VARS=''
 export INVENTORY_FILE=''
 export AHF_LOCATION=''
 
-export AHF_LOCATION_PARAM='^gs://.+[^/]$'
+export AHF_LOCATION_PARAM='^gs://[a-z0-9][-a-z0-9._]*[a-z0-9]/[a-zA-Z0-9._/-]*[a-zA-Z0-9._-]$'
 
 export ORACLE_SERVER=''
 export AHF_DIR='AHF'
@@ -77,10 +77,12 @@ do
 
         --extra-vars)
             ANSIBLE_EXTRA_VARS="$2"
+            shift
             ;;
 
         --ahf-location)
             AHF_LOCATION="$2"
+            shift
             ;;
 
         --debug)
@@ -162,12 +164,18 @@ done
 }
 
 [[ -z $ORACLE_SID ]] && { echo "please specify --db-name"; echo; help; exit 1; }
+[[ ! "$ORACLE_SID" =~ ^[a-zA-Z][a-zA-Z0-9_$]*$ ]] && {
+    echo "Invalid --db-name value: $ORACLE_SID" >&2
+    exit 1
+}
 
 # if an ip address is passed for --instance-ip-address, and inventory file is not specified on the cli, check for an inventory file by lookup of target hostname
 [[ "$ORACLE_SERVER" =~ ^[[:digit:]]{1,3}[.][[:digit:]]{1,3}[.][[:digit:]]{1,3}[.][[:digit:]]{1,3}$ ]] && [[ -z "$INVENTORY_FILE" ]] && {
-    TARGET_HOSTNAME="$( dig +short -x $ORACLE_SERVER | cut -f1 -d\. )"
-    TEST_INVENTORY_FILE=inventory_files/inventory_${TARGET_HOSTNAME}_${ORACLE_SID}
-    [[ -r $TEST_INVENTORY_FILE ]] && INVENTORY_FILE="$TEST_INVENTORY_FILE"
+    TARGET_HOSTNAME="$( dig +short -x "$ORACLE_SERVER" | head -n 1 | cut -f1 -d\. )"
+    if [[ "$TARGET_HOSTNAME" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+        TEST_INVENTORY_FILE="inventory_files/inventory_${TARGET_HOSTNAME}_${ORACLE_SID}"
+        [[ -r $TEST_INVENTORY_FILE ]] && INVENTORY_FILE="$TEST_INVENTORY_FILE"
+    fi
 }
 
 # if the inventory file is specified on the cli, then the --instance-ip-addr or ORACLE_SERVER are not required
@@ -198,11 +206,14 @@ fi
     }
 }
 
+EXTRA_VARS_ARGS=()
+[[ -n "$ANSIBLE_EXTRA_VARS" ]] && EXTRA_VARS_ARGS+=("--extra-vars" "$ANSIBLE_EXTRA_VARS")
+
 # Uninstall AHF
 [[ $AHF_UNINSTALL -eq 1 ]] && {
 
     ansible-playbook -i "$INVENTORY_FILE" check-oracle.yml \
-        --extra-vars "uninstall_ahf=true $ANSIBLE_EXTRA_VARS"
+        --extra-vars "uninstall_ahf=true" "${EXTRA_VARS_ARGS[@]}"
 }
 
 # Install AHF
@@ -210,13 +221,16 @@ fi
 
 
     ansible-playbook -i "$INVENTORY_FILE" check-oracle.yml \
-        --extra-vars "uninstall_ahf=false AHF_LOCATION=$AHF_LOCATION $ANSIBLE_EXTRA_VARS"
+        --extra-vars "uninstall_ahf=false" \
+        --extra-vars "AHF_LOCATION=${AHF_LOCATION}" "${EXTRA_VARS_ARGS[@]}"
 }
 
 # run ORAchk
 [[ $RUN_ORACHK -eq 1 ]] && {
 
     ansible-playbook -i "$INVENTORY_FILE" check-oracle.yml \
-        --extra-vars "uninstall_ahf=false run_orachk=true ORACLE_SID=$ORACLE_SID $ANSIBLE_EXTRA_VARS"
+        --extra-vars "uninstall_ahf=false" \
+        --extra-vars "run_orachk=true" \
+        --extra-vars "ORACLE_SID=${ORACLE_SID}" "${EXTRA_VARS_ARGS[@]}"
 }
 
