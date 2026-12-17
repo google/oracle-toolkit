@@ -20,13 +20,25 @@ CONFIG_WRITER="${SCRIPT_DIR}/inventory_plugins/write_inventory_config.py"
 
 # Serializes the YAML_VARS associative array safely via write_inventory_config.py.
 # Arguments are forwarded directly to write_inventory_config.py (e.g. --output <file>
-# or --format json).
+# or --format unsafe-yaml).
 serialize_yaml_vars() {
   local key
   for key in "${!YAML_VARS[@]}"; do
     printf '%s\0%s\0' "${key}" "${YAML_VARS[$key]}"
   done | python3 "${CONFIG_WRITER}" "$@"
 }
+
+TEMP_CONFIG_FILE=""
+TEMP_EXTRA_VARS_FILE=""
+cleanup_temp_files() {
+  if [[ -n "${TEMP_CONFIG_FILE}" && -f "${TEMP_CONFIG_FILE}" ]]; then
+    rm -f "${TEMP_CONFIG_FILE}"
+  fi
+  if [[ -n "${TEMP_EXTRA_VARS_FILE}" && -f "${TEMP_EXTRA_VARS_FILE}" ]]; then
+    rm -f "${TEMP_EXTRA_VARS_FILE}"
+  fi
+}
+trap cleanup_temp_files EXIT
 
 GETOPT_LONG="ora-version:,ora-edition:,ora-swlib-path:,ora-staging:,ora-disk-mgmt:,ora-role-separation:,ora-asm-disks:,ora-asm-disks-json:,ora-data-mounts:,ora-data-mounts-json:,cluster-config:,cluster-config-json:,instance-ip-addr:,instance-hostname:,instance-ssh-user:,instance-ssh-key:,instance-ssh-extra-args:,inventory-file:,yes-i-am-sure"
 
@@ -80,8 +92,9 @@ fi
 if [[ -n "${CUSTOM_INVENTORY_FILE}" ]]; then
   INVENTORY_FILE="${CUSTOM_INVENTORY_FILE}"
   if [[ ${#YAML_VARS[@]} -gt 0 ]]; then
-    EXTRA_VARS_JSON="$(serialize_yaml_vars --format json)"
-    ANSIBLE_ARGS+=("-e" "${EXTRA_VARS_JSON}")
+    TEMP_EXTRA_VARS_FILE=$(mktemp "${TMPDIR:-/tmp}/oracle_extra_vars.yml.XXXXXX")
+    serialize_yaml_vars --format unsafe-yaml --output "${TEMP_EXTRA_VARS_FILE}"
+    ANSIBLE_ARGS+=("-e" "@${TEMP_EXTRA_VARS_FILE}")
   fi
 else
   TEMP_CONFIG_FILE=$(mktemp gcp_oracle.yml.XXXXXX)
@@ -99,7 +112,3 @@ PB_BRUTE_CLEANUP="brute-cleanup.yml"
 
 echo "Running playbook: ${PB_BRUTE_CLEANUP}"
 ansible-playbook -i "${INVENTORY_FILE}" "${PB_BRUTE_CLEANUP}" "${ANSIBLE_ARGS[@]}"
-
-if [[ -n "${TEMP_CONFIG_FILE}" ]]; then
-  rm "${TEMP_CONFIG_FILE}"
-fi
