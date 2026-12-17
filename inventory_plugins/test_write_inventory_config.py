@@ -458,6 +458,37 @@ sys.exit({exit_code})
             self.assertEqual(r_inv.returncode, 0, msg=r_inv.stdout + r_inv.stderr)
             self.assertFalse(os.path.exists(marker_inv))
 
+    def test_inventory_plugin_only_wraps_strings_containing_braces(self):
+        import gcp_oracle_inventory as inv_mod
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            inv_path = os.path.join(tmpdir, "gcp_oracle.yml.test")
+            cfg = {
+                "instance_hostname": "localhost",
+                "instance_ip_addr": "127.0.0.1",
+                "ora_edition": "EE",
+                "ora_listener_port": 1521,
+                "ora_db_name": "{{ lookup('pipe', 'id') }}",
+                "ora_asm_disks_json": [
+                    {"diskgroup": "DATA", "bad": "{% print(1) %}"},
+                ],
+                "gcnv_host_map_json": {"host-{{ 2 + 2 }}": ["10.0.0.1"]},
+            }
+            with open(inv_path, "w", encoding="utf-8") as f:
+                f.write(writer.dump_yaml_config(cfg))
+
+            wrapped_calls = []
+            real_wrap = inv_mod.wrap_var
+            with patch.object(inv_mod, "wrap_var", side_effect=lambda v: (wrapped_calls.append(v), real_wrap(v))[1]):
+                loader = DataLoader()
+                inventory = InventoryManager(loader=loader, sources=[])
+                InventoryModule().parse(inventory, loader, inv_path)
+
+            self.assertEqual(
+                set(wrapped_calls),
+                {"{{ lookup('pipe', 'id') }}", "{% print(1) %}", "host-{{ 2 + 2 }}"},
+            )
+
     def test_cleanup_oracle_blocks_yaml_injection_and_removes_tempfile(self):
         payload = '/u01"\ninjected_key: true\nx: "'
         with tempfile.TemporaryDirectory() as tmpdir:
