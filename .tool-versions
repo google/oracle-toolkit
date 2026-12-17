@@ -1,9 +1,9 @@
-# This file pins the required versions of runtime dependencies for the oracle-toolkit 
+# This file pins the required versions of runtime dependencies for the oracle-toolkit
 # to ensure a consistent developer environment and to generate an accurate SBOM.
 #
-# The Python version specified is the minimum required by the pinned Ansible version, 
-# as per the Ansible support matrix:
-# https://docs.ansible.com/ansible/latest/reference_appendices/release_and_maintenance.html#ansible-core-support-matrix
+# Matches the Debian 12 (Bookworm) Terraform control node and GCE E2E environment
+# (terraform/main.tf boots debian-cloud/debian-12 and installs Debian's ansible
+# package: ansible 7.7.0 / ansible-core 2.14.x on Python 3.11.2).
 
-ansible 2.9
-python 3.5
+ansible 7.7.0
+python 3.11.2

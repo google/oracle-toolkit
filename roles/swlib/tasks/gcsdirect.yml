@@ -58,7 +58,7 @@
   shell: |
     set -o pipefail
     if ! rpm -qp "{{ swlib_path }}/{{ item.file_name | basename }}"; then
-      if [[ "{{ item.file_name }}" == https://*oracle.com/* || "{{ item.file_name }}" == http://*oracle.com/* ]]; then
+      if [[ "{{ item.file_name }}" == https://download.oracle.com/* || "{{ item.file_name }}" == https://yum.oracle.com/* ]]; then
         curl --location --silent --connect-timeout 20 --fail -o "{{ swlib_path }}/{{ item.file_name | basename }}" "{{ item.file_name }}" && echo "File downloaded"
       else
         gcloud storage cp "gs://{{ swlib_mount_src }}/{{ item.file_name }}" "{{ swlib_path }}/{{ item.file_name }}" && echo "File copied"

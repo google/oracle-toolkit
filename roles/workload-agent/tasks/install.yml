@@ -20,7 +20,7 @@
     description: Google Cloud Agent for Compute Workloads Repository
     baseurl: https://packages.cloud.google.com/yum/repos/google-cloud-workload-agent-$basearch
     enabled: yes
-    gpgcheck: no
+    gpgcheck: yes
     repo_gpgcheck: yes
     gpgkey:
       - https://packages.cloud.google.com/yum/doc/yum-key.gpg
